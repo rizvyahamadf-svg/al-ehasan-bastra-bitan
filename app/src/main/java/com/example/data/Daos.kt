@@ -80,3 +80,21 @@ interface KhataPhotoDao {
     @Query("SELECT * FROM khata_photos WHERE syncId = :syncId LIMIT 1")
     suspend fun getById(syncId: String): KhataPhotoEntity?
 }
+
+@Dao
+interface DailyCashDao {
+    @Query("SELECT * FROM daily_cash WHERE isDeleted = 0 ORDER BY date DESC")
+    fun observeAllActive(): Flow<List<DailyCashEntity>>
+
+    @Query("SELECT * FROM daily_cash")
+    suspend fun getAllIncludingDeleted(): List<DailyCashEntity>
+
+    @Query("SELECT * FROM daily_cash WHERE date = :date LIMIT 1")
+    suspend fun getByDate(date: String): DailyCashEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: DailyCashEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<DailyCashEntity>)
+}

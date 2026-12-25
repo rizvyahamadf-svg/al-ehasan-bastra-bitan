@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Remove
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +67,9 @@ import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.i18n.AppStrings
 import com.example.ui.components.AddSaleDialog
+import com.example.ui.components.AutoShrinkAmountText
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.EditSabekCashDialog
 import com.example.ui.components.QuickEntryDialog
 import com.example.ui.components.TransactionEntryCard
 import com.example.ui.theme.LocalSemanticColors
@@ -80,8 +84,10 @@ fun TodayScreen(
     isUploadingPhoto: Boolean,
     strings: AppStrings,
     isBengali: Boolean,
-    onAddSale: (amount: Double, note: String) -> Unit,
+    onAddSale: (amount: Double, note: String, dateIso: String) -> Unit,
     onAddExpense: (amount: Double, note: String) -> Unit,
+    onSetSabekCash: (dateIso: String, amount: Double) -> Unit,
+    onGetPreviousDayClosing: (dateIso: String) -> Double,
     onDeleteEntry: (String) -> Unit,
     onTakePhoto: (date: String) -> Unit,
     onPickGallery: (date: String) -> Unit,
@@ -90,6 +96,7 @@ fun TodayScreen(
     val semantic = LocalSemanticColors.current
     var showSaleDialog by remember { mutableStateOf(false) }
     var showExpenseDialog by remember { mutableStateOf(false) }
+    var showSabekCashDialog by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(TodayFilter.ALL) }
     var pendingDeleteTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
@@ -97,7 +104,7 @@ fun TodayScreen(
         when (activeFilter) {
             TodayFilter.ALL -> summary.transactions
             TodayFilter.SALES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }
-            TodayFilter.EXPENSES -> summary.transactions.filter { TransactionType.fromCode(it.type).isExpense }
+            TodayFilter.EXPENSES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
         }
     }
 
@@ -202,79 +209,142 @@ fun TodayScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White.copy(alpha = 0.10f))
-                                .padding(vertical = 10.dp, horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(vertical = 8.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f),
+                            // 1. Sabek Cash (tappable to edit)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { showSabekCashDialog = true }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .testTag("edit_sabek_cash_card"),
+                                horizontalAlignment = Alignment.Start,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.TrendingUp,
-                                    contentDescription = strings.totalSales,
-                                    tint = Color(0xFF86EFAC),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
                                     Text(
-                                        text = strings.totalSales,
+                                        text = strings.sabekCashLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.72f),
+                                        color = Color(0xFFFDE68A),
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    AutoShrinkAmountText(
-                                        text = FormatUtils.formatTaka(summary.totalSales, isBengali),
-                                        baseStyle = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.sp,
-                                        ),
-                                        minFontSize = 10.sp,
-                                        color = Color.White,
-                                        modifier = Modifier.fillMaxWidth(),
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = strings.editSabekCashTitle,
+                                        tint = Color(0xFFFDE68A),
+                                        modifier = Modifier.size(12.dp),
                                     )
                                 }
+                                Spacer(Modifier.height(2.dp))
+                                AutoShrinkAmountText(
+                                    text = FormatUtils.formatTaka(summary.sabekCash, isBengali),
+                                    baseStyle = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.sp,
+                                    ),
+                                    minFontSize = 10.sp,
+                                    color = Color.White,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
+
                             Box(
                                 modifier = Modifier
                                     .width(1.dp)
-                                    .height(32.dp)
+                                    .height(34.dp)
                                     .background(Color.White.copy(alpha = 0.2f))
                             )
-                            Spacer(Modifier.width(12.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f),
+
+                            // 2. Today's Sales
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.Start,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.TrendingDown,
-                                    contentDescription = strings.totalExpenses,
-                                    tint = Color(0xFFFCA5A5),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.TrendingUp,
+                                        contentDescription = strings.totalSales,
+                                        tint = Color(0xFF86EFAC),
+                                        modifier = Modifier.size(12.dp),
+                                    )
                                     Text(
-                                        text = strings.totalExpenses,
+                                        text = strings.totalSales,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.72f),
+                                        color = Color.White.copy(alpha = 0.78f),
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    AutoShrinkAmountText(
-                                        text = FormatUtils.formatTaka(summary.totalExpenses, isBengali),
-                                        baseStyle = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.sp,
-                                        ),
-                                        minFontSize = 10.sp,
-                                        color = Color.White,
-                                        modifier = Modifier.fillMaxWidth(),
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                AutoShrinkAmountText(
+                                    text = FormatUtils.formatTaka(summary.totalSales, isBengali),
+                                    baseStyle = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.sp,
+                                    ),
+                                    minFontSize = 10.sp,
+                                    color = Color(0xFFBBF7D0),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(34.dp)
+                                    .background(Color.White.copy(alpha = 0.2f))
+                            )
+
+                            // 3. Today's Expenses
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.Start,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.TrendingDown,
+                                        contentDescription = strings.totalExpenses,
+                                        tint = Color(0xFFFCA5A5),
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = strings.totalExpenses,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                Spacer(Modifier.height(2.dp))
+                                AutoShrinkAmountText(
+                                    text = FormatUtils.formatTaka(summary.totalExpenses, isBengali),
+                                    baseStyle = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.sp,
+                                    ),
+                                    minFontSize = 10.sp,
+                                    color = Color(0xFFFECACA),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }
@@ -574,8 +644,21 @@ fun TodayScreen(
         AddSaleDialog(
             strings = strings,
             isBengali = isBengali,
+            initialDate = summary.date,
             onDismiss = { showSaleDialog = false },
             onSave = onAddSale,
+        )
+    }
+
+    if (showSabekCashDialog) {
+        EditSabekCashDialog(
+            dateIso = summary.date,
+            currentAmount = summary.sabekCash,
+            previousDayClosing = onGetPreviousDayClosing(summary.date),
+            strings = strings,
+            isBengali = isBengali,
+            onDismiss = { showSabekCashDialog = false },
+            onSave = { amount -> onSetSabekCash(summary.date, amount) },
         )
     }
 
@@ -598,33 +681,4 @@ fun TodayScreen(
             onDismiss = { pendingDeleteTx = null },
         )
     }
-}
-
-@Composable
-private fun AutoShrinkAmountText(
-    text: String,
-    baseStyle: TextStyle,
-    minFontSize: TextUnit,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    var fontSize by remember(text, baseStyle.fontSize) { mutableStateOf(baseStyle.fontSize) }
-    Text(
-        text = text,
-        style = baseStyle.copy(
-            fontSize = fontSize,
-            lineHeight = (fontSize.value * 1.25f).sp,
-        ),
-        color = color,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Clip,
-        onTextLayout = { layoutResult ->
-            if ((layoutResult.hasVisualOverflow || layoutResult.didOverflowWidth) && fontSize > minFontSize) {
-                val next = (fontSize.value - 1.5f).coerceAtLeast(minFontSize.value)
-                fontSize = next.sp
-            }
-        },
-        modifier = modifier,
-    )
 }

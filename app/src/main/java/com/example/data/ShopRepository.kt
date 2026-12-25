@@ -18,6 +18,7 @@ class ShopRepository(private val context: Context) {
     private val txDao = db.transactionDao()
     private val staffDao = db.staffDao()
     private val photoDao = db.khataPhotoDao()
+    private val dailyCashDao = db.dailyCashDao()
     val prefs = ShopPreferences(context)
     val syncClient = FirestoreRestSyncClient(context)
     private val syncMutex = Mutex()
@@ -25,6 +26,7 @@ class ShopRepository(private val context: Context) {
     val allTransactions: Flow<List<TransactionEntity>> = txDao.observeAllActive()
     val allStaff: Flow<List<StaffEntity>> = staffDao.observeAllActive()
     val allPhotos: Flow<List<KhataPhotoEntity>> = photoDao.observeAllActive()
+    val allDailyCash: Flow<List<DailyCashEntity>> = dailyCashDao.observeAllActive()
     val prefsFlow: Flow<ShopPrefsState> = prefs.state
 
     suspend fun setLanguage(language: AppLanguage) = prefs.setLanguage(language)
@@ -143,6 +145,19 @@ class ShopRepository(private val context: Context) {
         photoDao.softDelete(syncId)
     }
 
+    suspend fun setDailyCash(date: String, amount: Double, updatedBy: String) {
+        val now = System.currentTimeMillis()
+        dailyCashDao.upsert(
+            DailyCashEntity(
+                date = date,
+                amount = amount,
+                updatedBy = updatedBy.ifBlank { "Staff" },
+                updatedAt = now,
+                isDeleted = false,
+            )
+        )
+    }
+
     suspend fun syncWithCloud(): CloudSyncResult = syncMutex.withLock {
         val currentPrefs = prefs.state.first()
         val config = currentPrefs.firebaseConfig
@@ -155,12 +170,14 @@ class ShopRepository(private val context: Context) {
             localStaff = staffDao.getAllIncludingDeleted(),
             localTransactions = txDao.getAllIncludingDeleted(),
             localPhotos = photoDao.getAllIncludingDeleted(),
+            localDailyCash = dailyCashDao.getAllIncludingDeleted(),
         )
 
         if (result.success) {
             if (result.mergedStaff.isNotEmpty()) staffDao.upsertAll(result.mergedStaff)
             if (result.mergedTransactions.isNotEmpty()) txDao.upsertAll(result.mergedTransactions)
             if (result.mergedPhotos.isNotEmpty()) photoDao.upsertAll(result.mergedPhotos)
+            if (result.mergedDailyCash.isNotEmpty()) dailyCashDao.upsertAll(result.mergedDailyCash)
             prefs.updateLastSyncTimestamp(System.currentTimeMillis())
 
             // Auto-lock if shop password changed on another connected device
@@ -186,6 +203,7 @@ class ShopRepository(private val context: Context) {
             staff = staffDao.getAllIncludingDeleted(),
             transactions = txDao.getAllIncludingDeleted(),
             photos = photoDao.getAllIncludingDeleted(),
+            dailyCash = dailyCashDao.getAllIncludingDeleted(),
         )
         return BackupJsonHelper.writeExportFile(context, json)
     }
@@ -196,6 +214,7 @@ class ShopRepository(private val context: Context) {
             if (parsed.staff.isNotEmpty()) staffDao.upsertAll(parsed.staff)
             if (parsed.transactions.isNotEmpty()) txDao.upsertAll(parsed.transactions)
             if (parsed.photos.isNotEmpty()) photoDao.upsertAll(parsed.photos)
+            if (parsed.dailyCash.isNotEmpty()) dailyCashDao.upsertAll(parsed.dailyCash)
             true
         } catch (_: Exception) {
             false

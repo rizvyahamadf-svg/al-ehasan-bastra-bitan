@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.DailyCashEntity
 import com.example.data.DailySummary
 import com.example.data.FirebaseWebConfig
 import com.example.data.KhataPhotoEntity
@@ -64,6 +65,12 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList(),
     )
 
+    val allDailyCash: StateFlow<List<DailyCashEntity>> = repo.allDailyCash.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
     private val _selectedTab = MutableStateFlow(BottomTab.TODAY)
     val selectedTab: StateFlow<BottomTab> = _selectedTab.asStateFlow()
 
@@ -92,12 +99,25 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         _todayDate,
         allTransactions,
         allPhotos,
-    ) { date, txList, photoList ->
-        buildDailySummary(date, txList, photoList)
+        allDailyCash,
+    ) { date, txList, photoList, cashList ->
+        buildDailySummary(date, txList, photoList, cashList)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DailySummary(FormatUtils.todayIso(), 0.0, 0.0, 0, 0, emptyList(), emptyList()),
+        initialValue = DailySummary(FormatUtils.todayIso(), 0.0, 0.0, 0, 0, emptyList(), emptyList(), 0.0),
+    )
+
+    val todayStaffPayouts: StateFlow<List<TransactionEntity>> = combine(
+        _todayDate,
+        allTransactions,
+    ) { date, txList ->
+        txList.filter { it.date == date && TransactionType.fromCode(it.type).isStaffPayout }
+            .sortedByDescending { it.timestamp }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
     )
 
     val staffSummaries: StateFlow<List<StaffMonthlySummary>> = combine(
@@ -148,17 +168,23 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         _historyMonth,
         allTransactions,
         allPhotos,
-    ) { month, txList, photoList ->
-        val monthTx = txList.filter { it.monthKey == month }
+        allDailyCash,
+    ) { month, txList, photoList, cashList ->
+        val monthTx = txList.filter {
+            it.monthKey == month && !TransactionType.fromCode(it.type).isStaffPayout
+        }
         val monthPhotos = photoList.filter { it.monthKey == month }
-        val allDates = (monthTx.map { it.date } + monthPhotos.map { it.date })
+        val monthCashDates = cashList
+            .filter { FormatUtils.monthFromDate(it.date) == month && it.amount != 0.0 }
+            .map { it.date }
+        val allDates = (monthTx.map { it.date } + monthPhotos.map { it.date } + monthCashDates)
             .distinct()
             .sortedDescending()
-        val daily = allDates.map { d -> buildDailySummary(d, monthTx, monthPhotos) }
+        val daily = allDates.map { d -> buildDailySummary(d, monthTx, monthPhotos, cashList) }
         MonthlySummary(
             monthKey = month,
             totalSales = monthTx.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }.sumOf { it.amount },
-            totalExpenses = monthTx.filter { TransactionType.fromCode(it.type).isExpense }.sumOf { it.amount },
+            totalExpenses = monthTx.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }.sumOf { it.amount },
             dailySummaries = daily,
         )
     }.stateIn(
@@ -211,11 +237,16 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         date: String,
         txList: List<TransactionEntity>,
         photoList: List<KhataPhotoEntity>,
+        cashList: List<DailyCashEntity>,
     ): DailySummary {
-        val dayTx = txList.filter { it.date == date }.sortedByDescending { it.timestamp }
+        // Strictly exclude staff payouts (Shapta / Beton) from Daily Sales, Expenses & Cash in Hand
+        val dayTx = txList.filter {
+            it.date == date && !TransactionType.fromCode(it.type).isStaffPayout
+        }.sortedByDescending { it.timestamp }
         val dayPhotos = photoList.filter { it.date == date }.sortedByDescending { it.timestamp }
         val sales = dayTx.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }.sumOf { it.amount }
-        val expenses = dayTx.filter { TransactionType.fromCode(it.type).isExpense }.sumOf { it.amount }
+        val expenses = dayTx.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }.sumOf { it.amount }
+        val sabek = cashList.firstOrNull { it.date == date }?.amount ?: 0.0
         return DailySummary(
             date = date,
             totalSales = sales,
@@ -224,6 +255,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             photoCount = dayPhotos.size,
             transactions = dayTx,
             photos = dayPhotos,
+            sabekCash = sabek,
         )
     }
 
@@ -296,6 +328,25 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             _messages.tryEmit(s.saleSavedMsg)
             if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
         }
+    }
+
+    fun setSabekCash(date: String, amount: Double) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.setDailyCash(
+                date = date,
+                amount = amount,
+                updatedBy = prefs.value.userName,
+            )
+            _messages.tryEmit(s.sabekCashSavedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun getPreviousDayClosingBalance(dateIso: String): Double {
+        val prevDate = FormatUtils.shiftDate(dateIso, -1)
+        val prev = buildDailySummary(prevDate, allTransactions.value, allPhotos.value, allDailyCash.value)
+        return prev.cashInHand
     }
 
     fun addGeneralExpense(amount: Double, note: String, date: String = _todayDate.value) {
@@ -494,6 +545,6 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun getDailySummaryForDate(dateIso: String): DailySummary {
-        return buildDailySummary(dateIso, allTransactions.value, allPhotos.value)
+        return buildDailySummary(dateIso, allTransactions.value, allPhotos.value, allDailyCash.value)
     }
 }

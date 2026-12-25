@@ -68,6 +68,7 @@ import com.example.util.FormatUtils
 @Composable
 fun ExpensesScreen(
     todayTransactions: List<TransactionEntity>,
+    todayStaffPayouts: List<TransactionEntity>,
     staffList: List<StaffEntity>,
     staffMonthlyBalances: Map<String, Double>,
     strings: AppStrings,
@@ -104,9 +105,10 @@ fun ExpensesScreen(
     }
 
     val todayExpenses = remember(todayTransactions) {
-        todayTransactions.filter { TransactionType.fromCode(it.type).isExpense }
+        todayTransactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
     }
     val todayExpenseTotal = remember(todayExpenses) { todayExpenses.sumOf { it.amount } }
+    val todayStaffPayoutTotal = remember(todayStaffPayouts) { todayStaffPayouts.sumOf { it.amount } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -125,13 +127,16 @@ fun ExpensesScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Surface(
-                    color = semantic.expenseContainer,
+                    color = if (isStaffMode) semantic.goldContainer else semantic.expenseContainer,
                     shape = RoundedCornerShape(10.dp),
                 ) {
                     Text(
-                        text = FormatUtils.formatTaka(todayExpenseTotal, isBengali),
+                        text = FormatUtils.formatTaka(
+                            if (isStaffMode) todayStaffPayoutTotal else todayExpenseTotal,
+                            isBengali,
+                        ),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = semantic.expenseNegative,
+                        color = if (isStaffMode) semantic.onGoldContainer else semantic.expenseNegative,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
@@ -220,7 +225,7 @@ fun ExpensesScreen(
 
                         Button(
                             onClick = {
-                                val amt = genAmount.trim().replace(",", "").toDoubleOrNull()
+                                val amt = FormatUtils.parseFlexibleDouble(genAmount)
                                 if (amt == null || amt <= 0.0) {
                                     genError = strings.errorInvalidAmount
                                 } else {
@@ -422,7 +427,7 @@ fun ExpensesScreen(
                             Button(
                                 onClick = {
                                     val staff = selectedStaff ?: return@Button
-                                    val amt = staffAmount.trim().replace(",", "").toDoubleOrNull()
+                                    val amt = FormatUtils.parseFlexibleDouble(staffAmount)
                                     if (amt == null || amt <= 0.0) {
                                         staffError = strings.errorInvalidAmount
                                     } else {
@@ -449,16 +454,18 @@ fun ExpensesScreen(
             }
         }
 
-        // Today's Expenses List
+        // List changes based on mode so Staff Payouts stay clearly separate from General Expenses
         item {
             Text(
-                text = strings.todayExpenseListTitle,
+                text = if (isStaffMode) strings.todayStaffPayoutsTitle else strings.todayExpenseListTitle,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
 
-        if (todayExpenses.isEmpty()) {
+        val activeList = if (isStaffMode) todayStaffPayouts else todayExpenses
+        val emptyMsg = if (isStaffMode) strings.noStaffPayoutsToday else strings.noExpensesToday
+        if (activeList.isEmpty()) {
             item {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
@@ -467,7 +474,7 @@ fun ExpensesScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = strings.noExpensesToday,
+                        text = emptyMsg,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp),
@@ -475,7 +482,7 @@ fun ExpensesScreen(
                 }
             }
         } else {
-            items(todayExpenses, key = { it.syncId }) { entry ->
+            items(activeList, key = { it.syncId }) { entry ->
                 TransactionEntryCard(
                     item = entry,
                     strings = strings,

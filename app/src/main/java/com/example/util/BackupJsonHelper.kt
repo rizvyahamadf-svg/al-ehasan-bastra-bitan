@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import com.example.data.DailyCashEntity
 import com.example.data.KhataPhotoEntity
 import com.example.data.StaffEntity
 import com.example.data.TransactionEntity
@@ -12,6 +13,7 @@ data class ParsedBackup(
     val staff: List<StaffEntity>,
     val transactions: List<TransactionEntity>,
     val photos: List<KhataPhotoEntity>,
+    val dailyCash: List<DailyCashEntity> = emptyList(),
 )
 
 object BackupJsonHelper {
@@ -19,10 +21,11 @@ object BackupJsonHelper {
         staff: List<StaffEntity>,
         transactions: List<TransactionEntity>,
         photos: List<KhataPhotoEntity>,
+        dailyCash: List<DailyCashEntity> = emptyList(),
     ): String {
         val root = JSONObject()
         root.put("app", "Al-Ehasan Bastra Bitan")
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("exportedAt", System.currentTimeMillis())
 
         val staffArr = JSONArray()
@@ -79,6 +82,19 @@ object BackupJsonHelper {
             photoArr.put(obj)
         }
         root.put("khataPhotos", photoArr)
+
+        val cashArr = JSONArray()
+        dailyCash.forEach { c ->
+            cashArr.put(
+                JSONObject()
+                    .put("date", c.date)
+                    .put("amount", c.amount)
+                    .put("updatedBy", c.updatedBy)
+                    .put("updatedAt", c.updatedAt)
+                    .put("isDeleted", c.isDeleted)
+            )
+        }
+        root.put("dailyCash", cashArr)
 
         return root.toString(2)
     }
@@ -151,7 +167,25 @@ object BackupJsonHelper {
             )
         }
 
-        return ParsedBackup(staffList, txList, photoList)
+        val cashList = mutableListOf<DailyCashEntity>()
+        val cashArr = root.optJSONArray("dailyCash") ?: JSONArray()
+        for (i in 0 until cashArr.length()) {
+            val o = cashArr.getJSONObject(i)
+            val date = o.optString("date")
+            if (date.isNotBlank()) {
+                cashList.add(
+                    DailyCashEntity(
+                        date = date,
+                        amount = o.optDouble("amount", 0.0),
+                        updatedBy = o.optString("updatedBy"),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                        isDeleted = o.optBoolean("isDeleted", false),
+                    )
+                )
+            }
+        }
+
+        return ParsedBackup(staffList, txList, photoList, cashList)
     }
 
     fun writeExportFile(context: Context, json: String): File {

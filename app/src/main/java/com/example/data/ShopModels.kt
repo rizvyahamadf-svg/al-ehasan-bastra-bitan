@@ -29,8 +29,9 @@ data class DailySummary(
     val photoCount: Int,
     val transactions: List<TransactionEntity>,
     val photos: List<KhataPhotoEntity>,
+    val sabekCash: Double = 0.0,
 ) {
-    val cashInHand: Double get() = totalSales - totalExpenses
+    val cashInHand: Double get() = sabekCash + totalSales - totalExpenses
 }
 
 data class MonthlySummary(

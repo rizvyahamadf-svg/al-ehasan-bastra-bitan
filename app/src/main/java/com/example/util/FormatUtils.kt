@@ -147,6 +147,52 @@ object FormatUtils {
         }
     }
 
+    fun formatShortDisplayDate(dateIso: String, isBengali: Boolean): String {
+        return try {
+            val date = isoDateFormat.parse(dateIso) ?: return dateIso
+            if (!isBengali) {
+                SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(date)
+            } else {
+                val cal = Calendar.getInstance().apply { time = date }
+                val day = toBengaliDigits(cal.get(Calendar.DAY_OF_MONTH).toString())
+                val month = bengaliMonths[cal.get(Calendar.MONTH)]
+                val year = toBengaliDigits(cal.get(Calendar.YEAR).toString())
+                "$day $month $year"
+            }
+        } catch (_: Exception) {
+            dateIso
+        }
+    }
+
+    fun shiftDate(dateIso: String, deltaDays: Int): String {
+        return try {
+            val date = isoDateFormat.parse(dateIso) ?: Date()
+            val cal = Calendar.getInstance().apply {
+                time = date
+                add(Calendar.DAY_OF_MONTH, deltaDays)
+            }
+            isoDateFormat.format(cal.time)
+        } catch (_: Exception) {
+            todayIso()
+        }
+    }
+
+    fun normalizeExpenseNote(note: String, isBengali: Boolean): String {
+        val party = if (isBengali) "পার্টি" else "Party"
+        val trimmed = note.trim()
+        return when {
+            trimmed.equals("মহাজন / সাপ্লায়ার", ignoreCase = true) -> party
+            trimmed.equals("মহাজন/সাপ্লায়ার", ignoreCase = true) -> party
+            trimmed.equals("মহাজন", ignoreCase = true) -> party
+            trimmed.equals("Supplier", ignoreCase = true) -> party
+            trimmed.startsWith("মহাজন / সাপ্লায়ার") -> trimmed.replaceFirst("মহাজন / সাপ্লায়ার", party)
+            trimmed.startsWith("মহাজন/সাপ্লায়ার") -> trimmed.replaceFirst("মহাজন/সাপ্লায়ার", party)
+            trimmed.startsWith("Supplier", ignoreCase = true) && (trimmed.length == 8 || trimmed[8] in charArrayOf(' ', '-', '—', '•', ':')) ->
+                party + trimmed.substring(8)
+            else -> note
+        }
+    }
+
     fun dateIsoFromMillis(millis: Long): String {
         return isoDateFormat.format(Date(millis))
     }

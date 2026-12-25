@@ -55,6 +55,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import com.example.data.SyncStatus
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
@@ -293,9 +302,15 @@ fun TransactionEntryCard(
 
             Spacer(Modifier.width(12.dp))
 
+            val displayNote = if (txType == TransactionType.EXPENSE_GENERAL) {
+                FormatUtils.normalizeExpenseNote(item.note, isBengali).ifBlank { typeLabel }
+            } else {
+                item.note.ifBlank { typeLabel }
+            }
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.note.ifBlank { typeLabel },
+                    text = displayNote,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -370,6 +385,7 @@ fun TransactionEntryCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickEntryDialog(
     isSale: Boolean,
@@ -409,6 +425,19 @@ fun QuickEntryDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!isSale) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        strings.quickNotesGeneral.forEach { preset ->
+                            SuggestionChip(
+                                onClick = { noteText = preset },
+                                label = { Text(preset, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = {
@@ -502,6 +531,174 @@ fun ConfirmDeleteDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(cancelText)
+            }
+        },
+    )
+}
+
+@Composable
+fun AutoShrinkAmountText(
+    text: String,
+    baseStyle: TextStyle,
+    minFontSize: TextUnit,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    var fontSize by remember(text, baseStyle.fontSize) { mutableStateOf(baseStyle.fontSize) }
+    Text(
+        text = text,
+        style = baseStyle.copy(
+            fontSize = fontSize,
+            lineHeight = (fontSize.value * 1.25f).sp,
+        ),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        onTextLayout = { layoutResult ->
+            if ((layoutResult.hasVisualOverflow || layoutResult.didOverflowWidth) && fontSize > minFontSize) {
+                val next = (fontSize.value - 1.5f).coerceAtLeast(minFontSize.value)
+                fontSize = next.sp
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun EditSabekCashDialog(
+    dateIso: String,
+    currentAmount: Double,
+    previousDayClosing: Double,
+    strings: AppStrings,
+    isBengali: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit,
+) {
+    val semantic = LocalSemanticColors.current
+    val prevDateIso = remember(dateIso) { FormatUtils.shiftDate(dateIso, -1) }
+    var amountText by remember(dateIso, currentAmount) {
+        mutableStateOf(
+            if (currentAmount == 0.0) "" else FormatUtils.formatDecimal(currentAmount, isBengali = false)
+        )
+    }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(semantic.goldContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = null,
+                    tint = semantic.onGoldContainer,
+                )
+            }
+        },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = strings.editSabekCashTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = FormatUtils.formatShortDisplayDate(dateIso, isBengali),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = {
+                        amountText = it
+                        errorMsg = null
+                    },
+                    label = { Text("${strings.sabekCashLabel} (৳)") },
+                    placeholder = { Text(strings.sabekCashHint) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    isError = errorMsg != null,
+                    supportingText = errorMsg?.let { msg -> { Text(msg) } },
+                    leadingIcon = {
+                        Text(
+                            text = "৳",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sabek_cash_input"),
+                )
+
+                FilledTonalButton(
+                    onClick = {
+                        amountText = FormatUtils.formatDecimal(previousDayClosing, isBengali = false)
+                        errorMsg = null
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("carry_prev_day_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = strings.carryFromPrevDay,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${FormatUtils.formatShortDisplayDate(prevDateIso, isBengali)}: ${FormatUtils.formatTaka(previousDayClosing, isBengali)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = amountText.trim()
+                    if (trimmed.isEmpty()) {
+                        onSave(0.0)
+                        onDismiss()
+                    } else {
+                        val parsed = FormatUtils.parseFlexibleDouble(trimmed)
+                        if (parsed == null) {
+                            errorMsg = strings.errorInvalidAmount
+                        } else {
+                            onSave(parsed)
+                            onDismiss()
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("sabek_cash_save_button"),
+            ) {
+                Text(strings.saveButton)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancelButton)
             }
         },
     )

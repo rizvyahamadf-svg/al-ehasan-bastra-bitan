@@ -10,7 +10,7 @@ enum class TransactionType(val code: String) {
     EXPENSE_STAFF_SHAPTA("EXPENSE_STAFF_SHAPTA"),
     EXPENSE_STAFF_BETON("EXPENSE_STAFF_BETON");
 
-    val isExpense: Boolean get() = this != SALE
+    val isExpense: Boolean get() = this == EXPENSE_GENERAL
     val isStaffPayout: Boolean get() = this == EXPENSE_STAFF_SHAPTA || this == EXPENSE_STAFF_BETON
 
     companion object {
@@ -56,6 +56,15 @@ data class KhataPhotoEntity(
     val remoteUrl: String? = null,
     val addedBy: String,
     val timestamp: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+)
+
+@Entity(tableName = "daily_cash")
+data class DailyCashEntity(
+    @PrimaryKey val date: String, // YYYY-MM-DD
+    val amount: Double,
+    val updatedBy: String,
     val updatedAt: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false,
 )

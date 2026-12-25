@@ -20,6 +20,7 @@ data class CloudSyncResult(
     val mergedStaff: List<StaffEntity> = emptyList(),
     val mergedTransactions: List<TransactionEntity> = emptyList(),
     val mergedPhotos: List<KhataPhotoEntity> = emptyList(),
+    val mergedDailyCash: List<DailyCashEntity> = emptyList(),
     val errorMessage: String? = null,
 )
 
@@ -94,6 +95,7 @@ class FirestoreRestSyncClient(private val context: Context) {
         localStaff: List<StaffEntity>,
         localTransactions: List<TransactionEntity>,
         localPhotos: List<KhataPhotoEntity>,
+        localDailyCash: List<DailyCashEntity>,
     ): CloudSyncResult = withContext(Dispatchers.IO) {
         try {
             // 1. Check remote password config at shop_config/security (cross-device auto-lock)
@@ -245,6 +247,37 @@ class FirestoreRestSyncClient(private val context: Context) {
                 }
             }
 
+            // 5. Sync Daily Cash (Sabek Cash per date: daily_cash/{date})
+            val remoteCashDocs = listCollection(config, "daily_cash")
+            val remoteCashMap = remoteCashDocs.mapNotNull { doc ->
+                val id = docIdFromName(doc.optString("name"))
+                val f = doc.optJSONObject("fields") ?: return@mapNotNull null
+                val date = f.optStringVal("date")?.takeIf { it.isNotBlank() } ?: id
+                date to DailyCashEntity(
+                    date = date,
+                    amount = f.optDoubleVal("amount"),
+                    updatedBy = f.optStringVal("updatedBy").orEmpty(),
+                    updatedAt = f.optLongVal("updatedAt"),
+                    isDeleted = f.optBoolVal("isDeleted"),
+                )
+            }.toMap()
+
+            val cashToUpsertLocal = mutableListOf<DailyCashEntity>()
+            val localCashMap = localDailyCash.associateBy { it.date }
+            for (local in localDailyCash) {
+                val remote = remoteCashMap[local.date]
+                if (remote == null || local.updatedAt > remote.updatedAt) {
+                    patchDocument(config, "daily_cash/${local.date}", dailyCashToFields(local))
+                } else if (remote.updatedAt > local.updatedAt) {
+                    cashToUpsertLocal.add(remote)
+                }
+            }
+            for ((date, remote) in remoteCashMap) {
+                if (date !in localCashMap) {
+                    cashToUpsertLocal.add(remote)
+                }
+            }
+
             CloudSyncResult(
                 success = true,
                 remotePasswordHash = remoteHash,
@@ -252,6 +285,7 @@ class FirestoreRestSyncClient(private val context: Context) {
                 mergedStaff = staffToUpsertLocal,
                 mergedTransactions = txToUpsertLocal,
                 mergedPhotos = photosToUpsertLocal,
+                mergedDailyCash = cashToUpsertLocal,
             )
         } catch (e: Exception) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
@@ -345,6 +379,13 @@ class FirestoreRestSyncClient(private val context: Context) {
             put("imageBase64", strField(base64))
         }
     }
+
+    private fun dailyCashToFields(c: DailyCashEntity) = JSONObject()
+        .put("date", strField(c.date))
+        .put("amount", doubleField(c.amount))
+        .put("updatedBy", strField(c.updatedBy))
+        .put("updatedAt", intField(c.updatedAt))
+        .put("isDeleted", boolField(c.isDeleted))
 
     private fun docIdFromName(fullName: String): String = fullName.substringAfterLast('/')
 

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.DatePicker
@@ -37,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -59,6 +61,8 @@ import com.example.data.DailySummary
 import com.example.data.KhataPhotoEntity
 import com.example.data.MonthlySummary
 import com.example.i18n.AppStrings
+import com.example.ui.components.AutoShrinkAmountText
+import com.example.ui.components.EditSabekCashDialog
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.TransactionEntryCard
 import com.example.ui.theme.LocalSemanticColors
@@ -74,6 +78,8 @@ fun HistoryScreen(
     onShiftMonth: (Int) -> Unit,
     onSetMonth: (String) -> Unit,
     onLookupDate: (String) -> DailySummary,
+    onSetSabekCash: (dateIso: String, amount: Double) -> Unit,
+    onGetPreviousDayClosing: (dateIso: String) -> Double,
     onViewPhoto: (KhataPhotoEntity) -> Unit,
     onTakePhotoForDate: (String) -> Unit,
     onPickGalleryForDate: (String) -> Unit,
@@ -81,6 +87,7 @@ fun HistoryScreen(
     val semantic = LocalSemanticColors.current
     var showDatePicker by remember { mutableStateOf(false) }
     var selectedDateIso by remember { mutableStateOf<String?>(null) }
+    var editingSabekDay by remember { mutableStateOf<DailySummary?>(null) }
 
     val selectedDaySummary = remember(selectedDateIso, monthlySummary) {
         selectedDateIso?.let { dateIso ->
@@ -247,6 +254,13 @@ fun HistoryScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            Text(
+                                text = "${strings.sabekCashLabel}: ${FormatUtils.formatTaka(day.sabekCash, isBengali)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = semantic.onGoldContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
                                     text = "${strings.filterSales}: ${FormatUtils.formatTaka(day.totalSales, isBengali)}",
@@ -369,28 +383,70 @@ fun HistoryScreen(
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SummaryPill(
-                                label = strings.filterSales,
-                                value = FormatUtils.formatTaka(day.totalSales, isBengali),
-                                color = semantic.salePositive,
-                                modifier = Modifier.weight(1f),
-                            )
-                            SummaryPill(
-                                label = strings.filterExpenses,
-                                value = FormatUtils.formatTaka(day.totalExpenses, isBengali),
-                                color = semantic.expenseNegative,
-                                modifier = Modifier.weight(1f),
-                            )
-                            SummaryPill(
-                                label = strings.cashInHand,
-                                value = FormatUtils.formatTaka(day.cashInHand, isBengali),
-                                color = if (day.cashInHand >= 0) semantic.salePositive else semantic.expenseNegative,
-                                modifier = Modifier.weight(1f),
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(semantic.goldContainer.copy(alpha = 0.5f))
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { editingSabekDay = day }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("history_edit_sabek_cash"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = strings.sabekCashLabel,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = semantic.onGoldContainer,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = strings.editSabekCashTitle,
+                                        tint = semantic.onGoldContainer,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                                Text(
+                                    text = FormatUtils.formatTaka(day.sabekCash, isBengali),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = semantic.onGoldContainer,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                SummaryPill(
+                                    label = strings.filterSales,
+                                    value = FormatUtils.formatTaka(day.totalSales, isBengali),
+                                    color = semantic.salePositive,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SummaryPill(
+                                    label = strings.filterExpenses,
+                                    value = FormatUtils.formatTaka(day.totalExpenses, isBengali),
+                                    color = semantic.expenseNegative,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SummaryPill(
+                                    label = strings.cashInHand,
+                                    value = FormatUtils.formatTaka(day.cashInHand, isBengali),
+                                    color = if (day.cashInHand >= 0) semantic.salePositive else semantic.expenseNegative,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
@@ -470,6 +526,18 @@ fun HistoryScreen(
             }
         }
     }
+
+    editingSabekDay?.let { target ->
+        EditSabekCashDialog(
+            dateIso = target.date,
+            currentAmount = target.sabekCash,
+            previousDayClosing = onGetPreviousDayClosing(target.date),
+            strings = strings,
+            isBengali = isBengali,
+            onDismiss = { editingSabekDay = null },
+            onSave = { amount -> onSetSabekCash(target.date, amount) },
+        )
+    }
 }
 
 @Composable
@@ -488,12 +556,11 @@ private fun SummaryPill(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(2.dp))
-        Text(
+        AutoShrinkAmountText(
             text = value,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            baseStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            minFontSize = MaterialTheme.typography.labelSmall.fontSize,
             color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
