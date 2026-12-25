@@ -1,0 +1,82 @@
+package com.example.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TransactionDao {
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 ORDER BY timestamp DESC")
+    fun observeAllActive(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions")
+    suspend fun getAllIncludingDeleted(): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 AND date = :date ORDER BY timestamp DESC")
+    fun observeByDate(date: String): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 AND monthKey = :monthKey ORDER BY date DESC, timestamp DESC")
+    fun observeByMonth(monthKey: String): Flow<List<TransactionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: TransactionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<TransactionEntity>)
+
+    @Query("UPDATE transactions SET isDeleted = 1, updatedAt = :updatedAt WHERE syncId = :syncId")
+    suspend fun softDelete(syncId: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM transactions WHERE syncId = :syncId LIMIT 1")
+    suspend fun getById(syncId: String): TransactionEntity?
+}
+
+@Dao
+interface StaffDao {
+    @Query("SELECT * FROM staff WHERE isDeleted = 0 ORDER BY name COLLATE NOCASE ASC")
+    fun observeAllActive(): Flow<List<StaffEntity>>
+
+    @Query("SELECT * FROM staff")
+    suspend fun getAllIncludingDeleted(): List<StaffEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: StaffEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<StaffEntity>)
+
+    @Query("UPDATE staff SET isDeleted = 1, updatedAt = :updatedAt WHERE syncId = :syncId")
+    suspend fun softDelete(syncId: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM staff WHERE syncId = :syncId LIMIT 1")
+    suspend fun getById(syncId: String): StaffEntity?
+}
+
+@Dao
+interface KhataPhotoDao {
+    @Query("SELECT * FROM khata_photos WHERE isDeleted = 0 ORDER BY timestamp DESC")
+    fun observeAllActive(): Flow<List<KhataPhotoEntity>>
+
+    @Query("SELECT * FROM khata_photos")
+    suspend fun getAllIncludingDeleted(): List<KhataPhotoEntity>
+
+    @Query("SELECT * FROM khata_photos WHERE isDeleted = 0 AND date = :date ORDER BY timestamp DESC")
+    fun observeByDate(date: String): Flow<List<KhataPhotoEntity>>
+
+    @Query("SELECT * FROM khata_photos WHERE isDeleted = 0 AND monthKey = :monthKey ORDER BY date DESC, timestamp DESC")
+    fun observeByMonth(monthKey: String): Flow<List<KhataPhotoEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: KhataPhotoEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<KhataPhotoEntity>)
+
+    @Query("UPDATE khata_photos SET isDeleted = 1, updatedAt = :updatedAt WHERE syncId = :syncId")
+    suspend fun softDelete(syncId: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM khata_photos WHERE syncId = :syncId LIMIT 1")
+    suspend fun getById(syncId: String): KhataPhotoEntity?
+}

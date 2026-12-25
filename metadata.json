@@ -1,0 +1,6 @@
+{
+  "name": "Al-Ehasan Bastra Bitan",
+  "description": "Bilingual (Bengali & English) shop accounting, daily khata photo archive, and staff salary/shapta management app with offline-first storage and optional Firebase cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

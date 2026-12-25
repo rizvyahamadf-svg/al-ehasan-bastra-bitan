@@ -1,0 +1,499 @@
+package com.example.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.DailySummary
+import com.example.data.FirebaseWebConfig
+import com.example.data.KhataPhotoEntity
+import com.example.data.MonthlySummary
+import com.example.data.ShopPrefsState
+import com.example.data.ShopRepository
+import com.example.data.StaffEntity
+import com.example.data.StaffMonthlySummary
+import com.example.data.SyncStatus
+import com.example.data.TransactionEntity
+import com.example.data.TransactionType
+import com.example.i18n.AppLanguage
+import com.example.i18n.stringsFor
+import com.example.util.FormatUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+
+enum class BottomTab {
+    TODAY, EXPENSES, STAFF, HISTORY, SETTINGS
+}
+
+class ShopViewModel(application: Application) : AndroidViewModel(application) {
+    private val repo = ShopRepository(application)
+
+    val prefs: StateFlow<ShopPrefsState> = repo.prefsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ShopPrefsState(),
+    )
+
+    val allTransactions: StateFlow<List<TransactionEntity>> = repo.allTransactions.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
+    val allStaff: StateFlow<List<StaffEntity>> = repo.allStaff.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
+    val allPhotos: StateFlow<List<KhataPhotoEntity>> = repo.allPhotos.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
+    private val _selectedTab = MutableStateFlow(BottomTab.TODAY)
+    val selectedTab: StateFlow<BottomTab> = _selectedTab.asStateFlow()
+
+    private val _todayDate = MutableStateFlow(FormatUtils.todayIso())
+    val todayDate: StateFlow<String> = _todayDate.asStateFlow()
+
+    private val _staffMonth = MutableStateFlow(FormatUtils.currentMonthIso())
+    val staffMonth: StateFlow<String> = _staffMonth.asStateFlow()
+
+    private val _historyMonth = MutableStateFlow(FormatUtils.currentMonthIso())
+    val historyMonth: StateFlow<String> = _historyMonth.asStateFlow()
+
+    private val _syncStatus = MutableStateFlow(SyncStatus.LOCAL_MODE)
+    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
+    private val _lastSyncError = MutableStateFlow<String?>(null)
+    val lastSyncError: StateFlow<String?> = _lastSyncError.asStateFlow()
+
+    private val _isUploadingPhoto = MutableStateFlow(false)
+    val isUploadingPhoto: StateFlow<Boolean> = _isUploadingPhoto.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    val todaySummary: StateFlow<DailySummary> = combine(
+        _todayDate,
+        allTransactions,
+        allPhotos,
+    ) { date, txList, photoList ->
+        buildDailySummary(date, txList, photoList)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DailySummary(FormatUtils.todayIso(), 0.0, 0.0, 0, 0, emptyList(), emptyList()),
+    )
+
+    val staffSummaries: StateFlow<List<StaffMonthlySummary>> = combine(
+        _staffMonth,
+        allStaff,
+        allTransactions,
+    ) { month, staffList, txList ->
+        staffList.map { staff ->
+            val payouts = txList.filter { tx ->
+                tx.monthKey == month &&
+                    tx.staffSyncId == staff.syncId &&
+                    TransactionType.fromCode(tx.type).isStaffPayout
+            }.sortedByDescending { it.timestamp }
+            StaffMonthlySummary(
+                staff = staff,
+                monthKey = month,
+                totalTaken = payouts.sumOf { it.amount },
+                payouts = payouts,
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
+    val currentMonthStaffBalances: StateFlow<Map<String, Double>> = combine(
+        _todayDate,
+        allStaff,
+        allTransactions,
+    ) { date, staffList, txList ->
+        val month = FormatUtils.monthFromDate(date)
+        staffList.associate { staff ->
+            val taken = txList.filter { tx ->
+                tx.monthKey == month &&
+                    tx.staffSyncId == staff.syncId &&
+                    TransactionType.fromCode(tx.type).isStaffPayout
+            }.sumOf { it.amount }
+            staff.syncId to (staff.monthlySalary - taken)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyMap(),
+    )
+
+    val historySummary: StateFlow<MonthlySummary> = combine(
+        _historyMonth,
+        allTransactions,
+        allPhotos,
+    ) { month, txList, photoList ->
+        val monthTx = txList.filter { it.monthKey == month }
+        val monthPhotos = photoList.filter { it.monthKey == month }
+        val allDates = (monthTx.map { it.date } + monthPhotos.map { it.date })
+            .distinct()
+            .sortedDescending()
+        val daily = allDates.map { d -> buildDailySummary(d, monthTx, monthPhotos) }
+        MonthlySummary(
+            monthKey = month,
+            totalSales = monthTx.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }.sumOf { it.amount },
+            totalExpenses = monthTx.filter { TransactionType.fromCode(it.type).isExpense }.sumOf { it.amount },
+            dailySummaries = daily,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = MonthlySummary(FormatUtils.currentMonthIso(), 0.0, 0.0, emptyList()),
+    )
+
+    init {
+        // Keep today's date fresh if app stays open across midnight
+        viewModelScope.launch {
+            while (isActive) {
+                val nowIso = FormatUtils.todayIso()
+                if (_todayDate.value != nowIso) {
+                    _todayDate.value = nowIso
+                }
+                delay(60_000L)
+            }
+        }
+
+        // Immediately check built-in cloud config and keep real-time sync running every 5 seconds
+        viewModelScope.launch {
+            val initial = repo.prefsFlow.first()
+            if (initial.isCloudConfigured) {
+                triggerCloudSync(silent = true)
+            } else {
+                _syncStatus.value = SyncStatus.LOCAL_MODE
+            }
+            prefs.collect { state ->
+                if (!state.isCloudConfigured) {
+                    _syncStatus.value = SyncStatus.LOCAL_MODE
+                } else if (_syncStatus.value == SyncStatus.LOCAL_MODE) {
+                    triggerCloudSync(silent = true)
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            while (isActive) {
+                delay(5_000L)
+                val current = repo.prefsFlow.first()
+                if (current.isCloudConfigured && _syncStatus.value != SyncStatus.SYNCING) {
+                    triggerCloudSync(silent = true)
+                }
+            }
+        }
+    }
+
+    private fun buildDailySummary(
+        date: String,
+        txList: List<TransactionEntity>,
+        photoList: List<KhataPhotoEntity>,
+    ): DailySummary {
+        val dayTx = txList.filter { it.date == date }.sortedByDescending { it.timestamp }
+        val dayPhotos = photoList.filter { it.date == date }.sortedByDescending { it.timestamp }
+        val sales = dayTx.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }.sumOf { it.amount }
+        val expenses = dayTx.filter { TransactionType.fromCode(it.type).isExpense }.sumOf { it.amount }
+        return DailySummary(
+            date = date,
+            totalSales = sales,
+            totalExpenses = expenses,
+            entryCount = dayTx.size,
+            photoCount = dayPhotos.size,
+            transactions = dayTx,
+            photos = dayPhotos,
+        )
+    }
+
+    fun selectTab(tab: BottomTab) {
+        _selectedTab.value = tab
+    }
+
+    fun toggleLanguage() {
+        viewModelScope.launch {
+            val next = prefs.value.language.toggle()
+            repo.setLanguage(next)
+        }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch { repo.setLanguage(language) }
+    }
+
+    fun attemptUnlock(name: String, password: String): String? {
+        val s = stringsFor(prefs.value.language)
+        if (name.trim().isEmpty()) return s.errorNameRequired
+        val enteredHash = FormatUtils.sha256(password)
+        if (enteredHash != prefs.value.passwordHash) return s.errorWrongPassword
+        viewModelScope.launch {
+            repo.unlock(name)
+            if (prefs.value.isCloudConfigured) {
+                triggerCloudSync(silent = true)
+            }
+        }
+        return null
+    }
+
+    fun lockApp() {
+        viewModelScope.launch { repo.lock(fromRemoteChange = false) }
+    }
+
+    fun updateUserName(newName: String) {
+        val s = stringsFor(prefs.value.language)
+        if (newName.isBlank()) return
+        viewModelScope.launch {
+            repo.updateUserName(newName)
+            _messages.tryEmit(s.nameUpdatedMsg)
+        }
+    }
+
+    fun changePassword(current: String, next: String, confirm: String): String? {
+        val s = stringsFor(prefs.value.language)
+        if (FormatUtils.sha256(current) != prefs.value.passwordHash) {
+            return s.errorCurrentPasswordWrong
+        }
+        if (next.length < 4) return s.errorPasswordTooShort
+        if (next != confirm) return s.errorPasswordMismatch
+        viewModelScope.launch {
+            repo.updatePassword(next)
+            _messages.tryEmit(s.passwordChangedMsg)
+        }
+        return null
+    }
+
+    fun addSale(amount: Double, note: String, date: String = _todayDate.value) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.addTransaction(
+                date = date,
+                type = TransactionType.SALE,
+                amount = amount,
+                note = note.ifBlank { s.saleLabel },
+                addedBy = prefs.value.userName,
+            )
+            _messages.tryEmit(s.saleSavedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun addGeneralExpense(amount: Double, note: String, date: String = _todayDate.value) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.addTransaction(
+                date = date,
+                type = TransactionType.EXPENSE_GENERAL,
+                amount = amount,
+                note = note.ifBlank { s.generalExpenseLabel },
+                addedBy = prefs.value.userName,
+            )
+            _messages.tryEmit(s.expenseSavedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun addStaffPayout(
+        staff: StaffEntity,
+        isBeton: Boolean,
+        amount: Double,
+        note: String,
+        date: String = _todayDate.value,
+    ) {
+        val s = stringsFor(prefs.value.language)
+        val txType = if (isBeton) TransactionType.EXPENSE_STAFF_BETON else TransactionType.EXPENSE_STAFF_SHAPTA
+        val defaultNote = if (isBeton) "${staff.name} - ${s.betonLabel}" else "${staff.name} - ${s.shaptaLabel}"
+        viewModelScope.launch {
+            repo.addTransaction(
+                date = date,
+                type = txType,
+                amount = amount,
+                note = note.ifBlank { defaultNote },
+                staff = staff,
+                addedBy = prefs.value.userName,
+            )
+            _messages.tryEmit(s.payoutSavedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun deleteTransaction(syncId: String) {
+        viewModelScope.launch {
+            repo.deleteTransaction(syncId)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun saveStaff(
+        existingSyncId: String? = null,
+        name: String,
+        phone: String,
+        role: String,
+        monthlySalary: Double,
+    ) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.upsertStaff(existingSyncId, name, phone, role, monthlySalary)
+            _messages.tryEmit(s.staffSavedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun deleteStaff(syncId: String) {
+        viewModelScope.launch {
+            repo.deleteStaff(syncId)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun attachKhataPhoto(uri: Uri, date: String = _todayDate.value) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            _isUploadingPhoto.value = true
+            try {
+                val p = prefs.value
+                repo.saveKhataPhoto(
+                    date = date,
+                    sourceUri = uri,
+                    addedBy = p.userName,
+                    cloudinaryCloudName = p.cloudinaryCloudName,
+                    cloudinaryPreset = p.cloudinaryUploadPreset,
+                )
+                _messages.tryEmit(s.photoSavedMsg)
+                if (p.isCloudConfigured) triggerCloudSync(silent = true)
+            } catch (_: Exception) {
+                _messages.tryEmit(s.photoErrorMsg)
+            } finally {
+                _isUploadingPhoto.value = false
+            }
+        }
+    }
+
+    fun deleteKhataPhoto(syncId: String) {
+        viewModelScope.launch {
+            repo.deleteKhataPhoto(syncId)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun shiftStaffMonth(delta: Int) {
+        _staffMonth.value = FormatUtils.shiftMonth(_staffMonth.value, delta)
+    }
+
+    fun shiftHistoryMonth(delta: Int) {
+        _historyMonth.value = FormatUtils.shiftMonth(_historyMonth.value, delta)
+    }
+
+    fun setHistoryMonth(monthIso: String) {
+        _historyMonth.value = monthIso
+    }
+
+    fun connectFirebaseConfig(rawJson: String): Boolean {
+        val s = stringsFor(prefs.value.language)
+        val parsed = FirebaseWebConfig.parseJson(rawJson)
+        if (parsed == null || !parsed.isValid) {
+            _messages.tryEmit(s.cloudInvalidConfigMsg)
+            return false
+        }
+        viewModelScope.launch {
+            repo.prefs.updateFirebaseConfigJson(rawJson)
+            _messages.tryEmit(s.cloudConnectedMsg)
+            triggerCloudSync(silent = false)
+        }
+        return true
+    }
+
+    fun disconnectFirebase() {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.prefs.updateFirebaseConfigJson("")
+            _syncStatus.value = SyncStatus.LOCAL_MODE
+            _messages.tryEmit(s.cloudDisconnectedMsg)
+        }
+    }
+
+    fun saveCloudinarySettings(cloudName: String, preset: String) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.prefs.updateCloudinarySettings(cloudName, preset)
+            _messages.tryEmit(s.cloudinarySavedMsg)
+        }
+    }
+
+    fun triggerCloudSync(silent: Boolean = false) {
+        viewModelScope.launch {
+            val currentPrefs = repo.prefsFlow.first()
+            val s = stringsFor(currentPrefs.language)
+            if (!currentPrefs.isCloudConfigured) {
+                _syncStatus.value = SyncStatus.LOCAL_MODE
+                return@launch
+            }
+            if (!silent || _syncStatus.value != SyncStatus.ONLINE_SYNCED) {
+                _syncStatus.value = SyncStatus.SYNCING
+            }
+            val result = repo.syncWithCloud()
+            if (result.success) {
+                _syncStatus.value = SyncStatus.ONLINE_SYNCED
+                _lastSyncError.value = null
+                if (!silent) _messages.tryEmit(s.syncSuccessMsg)
+            } else {
+                _syncStatus.value = SyncStatus.OFFLINE_SAVED
+                val detail = result.errorMessage?.takeIf { it.isNotBlank() } ?: "Unknown error"
+                _lastSyncError.value = detail
+                if (!silent) _messages.tryEmit("${s.syncFailedMsg}\n$detail")
+            }
+        }
+    }
+
+    fun exportBackup(onReady: (File) -> Unit) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            try {
+                val file = repo.exportBackupFile()
+                _messages.tryEmit(s.exportSuccessMsg)
+                onReady(file)
+            } catch (_: Exception) {
+                _messages.tryEmit(s.importFailedMsg)
+            }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            try {
+                val raw = getApplication<Application>().contentResolver
+                    .openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val ok = repo.importBackupJson(raw)
+                _messages.tryEmit(if (ok) s.importSuccessMsg else s.importFailedMsg)
+                if (ok && prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+            } catch (_: Exception) {
+                _messages.tryEmit(s.importFailedMsg)
+            }
+        }
+    }
+
+    fun getDailySummaryForDate(dateIso: String): DailySummary {
+        return buildDailySummary(dateIso, allTransactions.value, allPhotos.value)
+    }
+}
