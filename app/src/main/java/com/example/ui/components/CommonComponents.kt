@@ -298,7 +298,7 @@ fun TransactionEntryCard(
                     text = item.note.ifBlank { typeLabel },
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(3.dp))
@@ -449,7 +449,7 @@ fun QuickEntryDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val value = amountText.trim().replace(",", "").toDoubleOrNull()
+                    val value = FormatUtils.parseFlexibleDouble(amountText)
                     if (value == null || value <= 0.0) {
                         errorMsg = strings.errorInvalidAmount
                     } else {

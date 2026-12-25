@@ -64,6 +64,7 @@ import com.example.data.KhataPhotoEntity
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.i18n.AppStrings
+import com.example.ui.components.AddSaleDialog
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.QuickEntryDialog
 import com.example.ui.components.TransactionEntryCard
@@ -570,9 +571,9 @@ fun TodayScreen(
     }
 
     if (showSaleDialog) {
-        QuickEntryDialog(
-            isSale = true,
+        AddSaleDialog(
             strings = strings,
+            isBengali = isBengali,
             onDismiss = { showSaleDialog = false },
             onSave = onAddSale,
         )

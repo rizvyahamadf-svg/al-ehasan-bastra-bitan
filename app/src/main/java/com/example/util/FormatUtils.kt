@@ -37,6 +37,36 @@ object FormatUtils {
         return sb.toString()
     }
 
+    fun toAsciiDigits(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            val idx = bnDigits.indexOf(ch)
+            if (idx >= 0) {
+                sb.append(('0' + idx))
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun parseFlexibleDouble(input: String): Double? {
+        return toAsciiDigits(input).trim().replace(",", "").toDoubleOrNull()
+    }
+
+    fun parseFlexibleInt(input: String): Int? {
+        return toAsciiDigits(input).trim().replace(",", "").toIntOrNull()
+    }
+
+    fun formatDecimal(value: Double, isBengali: Boolean): String {
+        val raw = if (value % 1.0 == 0.0) {
+            value.toLong().toString()
+        } else {
+            DecimalFormat("0.##", DecimalFormatSymbols(Locale.ENGLISH)).format(value)
+        }
+        return if (isBengali) toBengaliDigits(raw) else raw
+    }
+
     fun formatTaka(amount: Double, isBengali: Boolean, showSign: Boolean = false): String {
         val absVal = kotlin.math.abs(amount)
         val formatted = currencyFormat.format(absVal)
