@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -18,6 +17,20 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+
+      - name: Generate debug.keystore if missing
+        run: |
+          if [ ! -f debug.keystore ]; then
+            STORE_PASS=$(grep -oP 'storePassword\s*=\s*"\K[^"]+' app/build.gradle* 2>/dev/null | head -n 1 || true)
+            KEY_ALIAS=$(grep -oP 'keyAlias\s*=\s*"\K[^"]+' app/build.gradle* 2>/dev/null | head -n 1 || true)
+            KEY_PASS=$(grep -oP 'keyPassword\s*=\s*"\K[^"]+' app/build.gradle* 2>/dev/null | head -n 1 || true)
+            keytool -genkey -v -keystore debug.keystore \
+              -storepass "${STORE_PASS:-android}" \
+              -alias "${KEY_ALIAS:-androiddebugkey}" \
+              -keypass "${KEY_PASS:-android}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
