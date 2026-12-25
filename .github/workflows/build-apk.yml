@@ -18,19 +18,20 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Generate debug.keystore if missing
+      - name: Setup debug keystore and signing config
         run: |
-          if [ ! -f debug.keystore ]; then
-            STORE_PASS=$(grep -oP 'storePassword\s*=\s*"\K[^"]+' app/build.gradle* 2>/dev/null | head -n 1 || true)
-            KEY_ALIAS=$(grep -oP 'keyAlias\s*=\s*"\K[^"]+' app/build.gradle* 2>/dev/null | head -n 1 || true)
-            KEY_PASS=$(grep -oP 'keyPassword\s*=\s*"\K[^"]+' app/build.gradle* 2>/dev/null | head -n 1 || true)
-            keytool -genkey -v -keystore debug.keystore \
-              -storepass "${STORE_PASS:-android}" \
-              -alias "${KEY_ALIAS:-androiddebugkey}" \
-              -keypass "${KEY_PASS:-android}" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          rm -f debug.keystore
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          python3 -c 'import os, re
+          for p in ["app/build.gradle.kts", "app/build.gradle"]:
+            if os.path.exists(p):
+              t = open(p).read()
+              eq = " = " if p.endswith(".kts") else " "
+              t = re.sub(r"(?m)^(\s*storePassword)\s*[=\s(].*$", r"\1" + eq + "\"android\"", t)
+              t = re.sub(r"(?m)^(\s*keyPassword)\s*[=\s(].*$", r"\1" + eq + "\"android\"", t)
+              t = re.sub(r"(?m)^(\s*keyAlias)\s*[=\s(].*$", r"\1" + eq + "\"androiddebugkey\"", t)
+              open(p, "w").write(t)
+          '
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
