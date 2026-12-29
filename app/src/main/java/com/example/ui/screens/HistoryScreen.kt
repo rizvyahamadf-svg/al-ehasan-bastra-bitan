@@ -72,6 +72,7 @@ import com.example.data.DailySummary
 import com.example.data.KhataPhotoEntity
 import com.example.data.MonthlySummary
 import com.example.data.PartyEntity
+import com.example.data.ShopDeviceEntity
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.i18n.AppStrings
@@ -94,7 +95,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private enum class HistoryFilter {
-    ALL, SALES, EXPENSES, THREE_PIECE, LUNGI, CHADOR, GOJ_KAPOR, PARTY, SOMITI
+    ALL, SALES, RETURNS, EXCHANGES, EXPENSES, THREE_PIECE, LUNGI, CHADOR, GOJ_KAPOR, PARTY, SOMITI
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,12 +104,20 @@ fun HistoryScreen(
     monthlySummary: MonthlySummary,
     allTransactions: List<TransactionEntity>,
     parties: List<PartyEntity>,
+    devicesById: Map<String, ShopDeviceEntity> = emptyMap(),
     strings: AppStrings,
     isBengali: Boolean,
     onShiftMonth: (Int) -> Unit,
     onSetMonth: (String) -> Unit,
     onLookupDate: (String) -> DailySummary,
-    onUpdateEntry: (existing: TransactionEntity, newDate: String, newAmount: Double, newNote: String) -> Unit,
+    onUpdateEntry: (
+        existing: TransactionEntity,
+        newDate: String,
+        newAmount: Double,
+        newNote: String,
+        newType: TransactionType?,
+        newItemsJson: String?,
+    ) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onAddParty: (name: String, onCreated: (PartyEntity) -> Unit) -> Unit,
     onDeleteParty: (String) -> Unit,
@@ -154,7 +163,7 @@ fun HistoryScreen(
 
     val filterResult by produceState(
         initialValue = Pair(emptyList<TransactionEntity>(), Triple(0.0, 0.0, DailyItemSummary())),
-        key1 = allTransactions,
+        key1 = allTransactions to devicesById,
         key2 = Triple(monthlySummary.monthKey, searchQuery, activeFilter),
         key3 = Triple(selectedPartyFilter, searchAllTime, isBengali),
     ) {
@@ -172,16 +181,14 @@ fun HistoryScreen(
                     // Category/type filter
                     val matchesFilter = when (activeFilter) {
                         HistoryFilter.ALL -> true
-                        HistoryFilter.SALES -> type == TransactionType.SALE
+                        HistoryFilter.SALES -> type.isSaleFamily
+                        HistoryFilter.RETURNS -> type == TransactionType.RETURN
+                        HistoryFilter.EXCHANGES -> type == TransactionType.EXCHANGE
                         HistoryFilter.EXPENSES -> type == TransactionType.EXPENSE_GENERAL
-                        HistoryFilter.THREE_PIECE -> type == TransactionType.SALE &&
-                            TransactionNoteHelper.parseSaleNote(tx.note).category == SaleItemCategory.THREE_PIECE
-                        HistoryFilter.LUNGI -> type == TransactionType.SALE &&
-                            TransactionNoteHelper.parseSaleNote(tx.note).category == SaleItemCategory.LUNGI
-                        HistoryFilter.CHADOR -> type == TransactionType.SALE &&
-                            TransactionNoteHelper.parseSaleNote(tx.note).category == SaleItemCategory.CHADOR
-                        HistoryFilter.GOJ_KAPOR -> type == TransactionType.SALE &&
-                            TransactionNoteHelper.parseSaleNote(tx.note).category == SaleItemCategory.GOJ_KAPOR
+                        HistoryFilter.THREE_PIECE -> TransactionNoteHelper.matchesSaleCategoryFilter(tx, SaleItemCategory.THREE_PIECE)
+                        HistoryFilter.LUNGI -> TransactionNoteHelper.matchesSaleCategoryFilter(tx, SaleItemCategory.LUNGI)
+                        HistoryFilter.CHADOR -> TransactionNoteHelper.matchesSaleCategoryFilter(tx, SaleItemCategory.CHADOR)
+                        HistoryFilter.GOJ_KAPOR -> TransactionNoteHelper.matchesSaleCategoryFilter(tx, SaleItemCategory.GOJ_KAPOR)
                         HistoryFilter.PARTY -> {
                             if (type != TransactionType.EXPENSE_GENERAL) false
                             else {
@@ -197,21 +204,22 @@ fun HistoryScreen(
                     }
                     if (!matchesFilter) return@filter false
 
-                    // Text search
+                    // Text search (includes user name & device model!)
                     if (q.isEmpty()) true
                     else {
                         val displayNote = FormatUtils.normalizeExpenseNote(tx.note, isBengali).lowercase()
+                        val device = tx.addedByDeviceId?.let { devicesById[it] }
                         tx.note.lowercase().contains(q) ||
                             displayNote.contains(q) ||
                             tx.addedBy.lowercase().contains(q) ||
+                            (device?.userName?.lowercase()?.contains(q) == true) ||
+                            (device?.deviceModel?.lowercase()?.contains(q) == true) ||
                             tx.date.contains(q)
                     }
                 }
                 .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.timestamp })
 
-            val sales = list
-                .filter { TransactionType.fromCode(it.type) == TransactionType.SALE }
-                .sumOf { it.amount }
+            val sales = TransactionNoteHelper.computeNetSales(list)
             val expenses = list
                 .filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
                 .sumOf { it.amount }
@@ -312,6 +320,8 @@ fun HistoryScreen(
                 listOf(
                     HistoryFilter.ALL to strings.filterAll,
                     HistoryFilter.SALES to strings.filterSales,
+                    HistoryFilter.RETURNS to strings.filterReturns,
+                    HistoryFilter.EXCHANGES to strings.filterExchanges,
                     HistoryFilter.EXPENSES to strings.filterExpenses,
                     HistoryFilter.THREE_PIECE to strings.shortThreePiece,
                     HistoryFilter.LUNGI to strings.shortLungi,
@@ -342,12 +352,16 @@ fun HistoryScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = when (filter) {
                                 HistoryFilter.PARTY, HistoryFilter.SOMITI -> semantic.goldContainer
+                                HistoryFilter.RETURNS -> semantic.warningContainer
+                                HistoryFilter.EXCHANGES -> semantic.exchangeContainer
                                 HistoryFilter.EXPENSES -> semantic.expenseContainer
                                 HistoryFilter.ALL -> MaterialTheme.colorScheme.primaryContainer
                                 else -> semantic.saleContainer
                             },
                             selectedLabelColor = when (filter) {
                                 HistoryFilter.PARTY, HistoryFilter.SOMITI -> semantic.onGoldContainer
+                                HistoryFilter.RETURNS -> semantic.warning
+                                HistoryFilter.EXCHANGES -> semantic.exchange
                                 HistoryFilter.EXPENSES -> semantic.expenseNegative
                                 HistoryFilter.ALL -> MaterialTheme.colorScheme.primary
                                 else -> semantic.salePositive
@@ -420,6 +434,8 @@ fun HistoryScreen(
                     activeFilter == HistoryFilter.PARTY ||
                     activeFilter == HistoryFilter.SOMITI
                 val isSaleFocus = activeFilter == HistoryFilter.SALES ||
+                    activeFilter == HistoryFilter.RETURNS ||
+                    activeFilter == HistoryFilter.EXCHANGES ||
                     activeFilter == HistoryFilter.THREE_PIECE ||
                     activeFilter == HistoryFilter.LUNGI ||
                     activeFilter == HistoryFilter.CHADOR ||
@@ -430,12 +446,16 @@ fun HistoryScreen(
                     else -> fSales - fExpenses
                 }
                 val accent = when {
+                    activeFilter == HistoryFilter.RETURNS -> semantic.warning
+                    activeFilter == HistoryFilter.EXCHANGES -> semantic.exchange
                     isExpenseFocus -> semantic.expenseNegative
-                    isSaleFocus -> semantic.salePositive
+                    isSaleFocus -> if (primaryTotal >= 0) semantic.salePositive else semantic.expenseNegative
                     else -> if (primaryTotal >= 0) semantic.salePositive else semantic.expenseNegative
                 }
                 val bg = when {
                     activeFilter == HistoryFilter.PARTY || activeFilter == HistoryFilter.SOMITI -> semantic.goldContainer.copy(alpha = 0.55f)
+                    activeFilter == HistoryFilter.RETURNS -> semantic.warningContainer.copy(alpha = 0.55f)
+                    activeFilter == HistoryFilter.EXCHANGES -> semantic.exchangeContainer.copy(alpha = 0.55f)
                     isExpenseFocus -> semantic.expenseContainer.copy(alpha = 0.55f)
                     else -> semantic.saleContainer.copy(alpha = 0.55f)
                 }
@@ -567,14 +587,15 @@ fun HistoryScreen(
                     key = { it.syncId },
                     contentType = { "transaction" },
                 ) { tx ->
-                    val isSale = TransactionType.fromCode(tx.type) == TransactionType.SALE
+                    val isSaleFamily = TransactionType.fromCode(tx.type).isSaleFamily
                     TransactionEntryCard(
                         item = tx,
                         strings = strings,
                         isBengali = isBengali,
+                        devicesById = devicesById,
                         showDateBadge = true,
                         onEdit = {
-                            if (isSale) editingSale = tx else editingExpense = tx
+                            if (isSaleFamily) editingSale = tx else editingExpense = tx
                         },
                         onDelete = { pendingDeleteTx = tx },
                     )
@@ -975,13 +996,14 @@ fun HistoryScreen(
                         key = { it.syncId },
                         contentType = { "transaction" },
                     ) { tx ->
-                        val isSale = TransactionType.fromCode(tx.type) == TransactionType.SALE
+                        val isSaleFamily = TransactionType.fromCode(tx.type).isSaleFamily
                         TransactionEntryCard(
                             item = tx,
                             strings = strings,
                             isBengali = isBengali,
+                            devicesById = devicesById,
                             onEdit = {
-                                if (isSale) editingSale = tx else editingExpense = tx
+                                if (isSaleFamily) editingSale = tx else editingExpense = tx
                             },
                             onDelete = { pendingDeleteTx = tx },
                         )
@@ -1010,8 +1032,8 @@ fun HistoryScreen(
             initialDate = existing.date,
             editingTransaction = existing,
             onDismiss = { editingSale = null },
-            onSave = { amt, note, dateIso ->
-                onUpdateEntry(existing, dateIso, amt, note)
+            onSave = { txType, amt, note, dateIso, itemsJson ->
+                onUpdateEntry(existing, dateIso, amt, note, txType, itemsJson)
             },
         )
     }
@@ -1027,7 +1049,7 @@ fun HistoryScreen(
             onDeleteParty = onDeleteParty,
             onDismiss = { editingExpense = null },
             onSave = { amt, note, dateIso ->
-                onUpdateEntry(existing, dateIso, amt, note)
+                onUpdateEntry(existing, dateIso, amt, note, null, existing.itemsJson)
             },
         )
     }

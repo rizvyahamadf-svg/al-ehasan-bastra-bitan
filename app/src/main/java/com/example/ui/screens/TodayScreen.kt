@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.DailySummary
 import com.example.data.KhataPhotoEntity
 import com.example.data.PartyEntity
+import com.example.data.ShopDeviceEntity
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.i18n.AppStrings
@@ -88,7 +89,7 @@ import com.example.ui.theme.LocalSemanticColors
 import com.example.util.FormatUtils
 import com.example.util.KhataImageCache
 
-private enum class TodayFilter { ALL, SALES, EXPENSES }
+private enum class TodayFilter { ALL, SALES, RETURNS, EXCHANGES, EXPENSES }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,15 +97,23 @@ fun TodayScreen(
     summary: DailySummary,
     isViewingToday: Boolean,
     parties: List<PartyEntity>,
+    devicesById: Map<String, ShopDeviceEntity> = emptyMap(),
     isUploadingPhoto: Boolean,
     strings: AppStrings,
     isBengali: Boolean,
     onShiftDate: (Int) -> Unit,
     onSelectDate: (String) -> Unit,
     onJumpToToday: () -> Unit,
-    onAddSale: (amount: Double, note: String, dateIso: String) -> Unit,
+    onAddSale: (type: TransactionType, amount: Double, note: String, dateIso: String, itemsJson: String?) -> Unit,
     onAddExpense: (amount: Double, note: String, dateIso: String) -> Unit,
-    onUpdateEntry: (existing: TransactionEntity, newDate: String, newAmount: Double, newNote: String) -> Unit,
+    onUpdateEntry: (
+        existing: TransactionEntity,
+        newDate: String,
+        newAmount: Double,
+        newNote: String,
+        newType: TransactionType?,
+        newItemsJson: String?,
+    ) -> Unit,
     onAddParty: (name: String, onCreated: (PartyEntity) -> Unit) -> Unit,
     onDeleteParty: (String) -> Unit,
     onSetSabekCash: (dateIso: String, amount: Double) -> Unit,
@@ -128,7 +137,9 @@ fun TodayScreen(
         derivedStateOf {
             when (activeFilter) {
                 TodayFilter.ALL -> summary.transactions
-                TodayFilter.SALES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }
+                TodayFilter.SALES -> summary.transactions.filter { TransactionType.fromCode(it.type).isSaleFamily }
+                TodayFilter.RETURNS -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.RETURN }
+                TodayFilter.EXCHANGES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXCHANGE }
                 TodayFilter.EXPENSES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
             }
         }
@@ -679,25 +690,47 @@ fun TodayScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = activeFilter == TodayFilter.ALL,
-                        onClick = { activeFilter = TodayFilter.ALL },
-                        label = { Text(strings.filterAll) },
-                        modifier = Modifier.testTag("today_filter_all"),
-                    )
-                    FilterChip(
-                        selected = activeFilter == TodayFilter.SALES,
-                        onClick = { activeFilter = TodayFilter.SALES },
-                        label = { Text(strings.filterSales) },
-                        modifier = Modifier.testTag("today_filter_sales"),
-                    )
-                    FilterChip(
-                        selected = activeFilter == TodayFilter.EXPENSES,
-                        onClick = { activeFilter = TodayFilter.EXPENSES },
-                        label = { Text(strings.filterExpenses) },
-                        modifier = Modifier.testTag("today_filter_expenses"),
-                    )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = activeFilter == TodayFilter.ALL,
+                            onClick = { activeFilter = TodayFilter.ALL },
+                            label = { Text(strings.filterAll, maxLines = 1) },
+                            modifier = Modifier.testTag("today_filter_all"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = activeFilter == TodayFilter.SALES,
+                            onClick = { activeFilter = TodayFilter.SALES },
+                            label = { Text(strings.filterSales, maxLines = 1) },
+                            modifier = Modifier.testTag("today_filter_sales"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = activeFilter == TodayFilter.RETURNS,
+                            onClick = { activeFilter = TodayFilter.RETURNS },
+                            label = { Text(strings.filterReturns, maxLines = 1) },
+                            modifier = Modifier.testTag("today_filter_returns"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = activeFilter == TodayFilter.EXCHANGES,
+                            onClick = { activeFilter = TodayFilter.EXCHANGES },
+                            label = { Text(strings.filterExchanges, maxLines = 1) },
+                            modifier = Modifier.testTag("today_filter_exchanges"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = activeFilter == TodayFilter.EXPENSES,
+                            onClick = { activeFilter = TodayFilter.EXPENSES },
+                            label = { Text(strings.filterExpenses, maxLines = 1) },
+                            modifier = Modifier.testTag("today_filter_expenses"),
+                        )
+                    }
                 }
             }
         }
@@ -752,13 +785,14 @@ fun TodayScreen(
                 key = { it.syncId },
                 contentType = { "transaction" },
             ) { entry ->
-                val isSale = TransactionType.fromCode(entry.type) == TransactionType.SALE
+                val isSaleFamily = TransactionType.fromCode(entry.type).isSaleFamily
                 TransactionEntryCard(
                     item = entry,
                     strings = strings,
                     isBengali = isBengali,
+                    devicesById = devicesById,
                     onEdit = {
-                        if (isSale) editingSale = entry else editingExpense = entry
+                        if (isSaleFamily) editingSale = entry else editingExpense = entry
                     },
                     onDelete = { pendingDeleteTx = entry },
                 )
@@ -814,8 +848,8 @@ fun TodayScreen(
             initialDate = existing.date,
             editingTransaction = existing,
             onDismiss = { editingSale = null },
-            onSave = { amt, note, dateIso ->
-                onUpdateEntry(existing, dateIso, amt, note)
+            onSave = { txType, amt, note, dateIso, itemsJson ->
+                onUpdateEntry(existing, dateIso, amt, note, txType, itemsJson)
             },
         )
     }
@@ -844,7 +878,7 @@ fun TodayScreen(
             onDeleteParty = onDeleteParty,
             onDismiss = { editingExpense = null },
             onSave = { amt, note, dateIso ->
-                onUpdateEntry(existing, dateIso, amt, note)
+                onUpdateEntry(existing, dateIso, amt, note, null, existing.itemsJson)
             },
         )
     }

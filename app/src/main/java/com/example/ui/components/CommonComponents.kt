@@ -76,8 +76,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.AssignmentReturn
+import androidx.compose.material.icons.rounded.SwapHoriz
 import com.example.data.DailyItemSummary
 import com.example.data.PartyEntity
+import com.example.data.ShopDeviceEntity
 import com.example.data.SyncStatus
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
@@ -249,6 +252,7 @@ fun TransactionEntryCard(
     item: TransactionEntity,
     strings: AppStrings,
     isBengali: Boolean,
+    devicesById: Map<String, ShopDeviceEntity> = emptyMap(),
     onDelete: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     showDateBadge: Boolean = false,
@@ -262,6 +266,18 @@ fun TransactionEntryCard(
             semantic.saleContainer,
             semantic.salePositive,
             Icons.Rounded.TrendingUp,
+        )
+        TransactionType.RETURN -> Quad(
+            strings.returnBadge,
+            semantic.warningContainer,
+            semantic.warning,
+            Icons.Rounded.AssignmentReturn,
+        )
+        TransactionType.EXCHANGE -> Quad(
+            strings.exchangeBadge,
+            semantic.exchangeContainer,
+            semantic.exchange,
+            Icons.Rounded.SwapHoriz,
         )
         TransactionType.EXPENSE_GENERAL -> Quad(
             strings.generalExpenseLabel,
@@ -283,10 +299,36 @@ fun TransactionEntryCard(
         )
     }
 
-    val amountColor = if (txType == TransactionType.SALE) {
-        semantic.salePositive
-    } else {
-        semantic.expenseNegative
+    val amountColor = when (txType) {
+        TransactionType.SALE -> semantic.salePositive
+        TransactionType.RETURN -> semantic.warning
+        TransactionType.EXCHANGE -> when {
+            item.amount > 0.0 -> semantic.salePositive
+            item.amount < 0.0 -> semantic.expenseNegative
+            else -> semantic.exchange
+        }
+        else -> semantic.expenseNegative
+    }
+
+    val formattedAmount = remember(txType, item.amount, isBengali) {
+        when (txType) {
+            TransactionType.SALE -> FormatUtils.formatTaka(item.amount, isBengali, showSign = true)
+            TransactionType.RETURN -> "-${FormatUtils.formatTaka(item.amount, isBengali)}"
+            TransactionType.EXCHANGE -> when {
+                item.amount > 0.0 -> FormatUtils.formatTaka(item.amount, isBengali, showSign = true)
+                item.amount < 0.0 -> "-${FormatUtils.formatTaka(-item.amount, isBengali)}"
+                else -> FormatUtils.formatTaka(0.0, isBengali)
+            }
+            else -> "-${FormatUtils.formatTaka(item.amount, isBengali)}"
+        }
+    }
+
+    val matchedDevice = remember(devicesById, item.addedByDeviceId) {
+        item.addedByDeviceId?.takeIf { it.isNotBlank() }?.let { devicesById[it] }
+    }
+    val hasAuthor = item.addedBy.isNotBlank() || matchedDevice != null
+    val authorDisplayName = remember(matchedDevice?.userName, item.addedBy) {
+        matchedDevice?.userName?.takeIf { it.isNotBlank() } ?: item.addedBy.trim()
     }
 
     val cardClickMod = if (onEdit != null) {
@@ -353,7 +395,7 @@ fun TransactionEntryCard(
                     ) {
                         Text(
                             text = typeLabel,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = badgeFg,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             maxLines = 1,
@@ -369,32 +411,52 @@ fun TransactionEntryCard(
                         )
                     }
                 }
-                Spacer(Modifier.height(2.dp))
-                val metaText = remember(item.date, item.timestamp, item.addedBy, showDateBadge, strings.addedByPrefix, isBengali) {
+                Spacer(Modifier.height(3.dp))
+                val timePart = remember(item.date, item.timestamp, showDateBadge, isBengali) {
                     if (showDateBadge) {
-                        "${FormatUtils.formatShortDisplayDate(item.date, isBengali)}  •  ${FormatUtils.formatTime(item.timestamp, isBengali)}  •  ${strings.addedByPrefix} ${item.addedBy}"
+                        "${FormatUtils.formatShortDisplayDate(item.date, isBengali)} • ${FormatUtils.formatTime(item.timestamp, isBengali)}"
                     } else {
-                        "${FormatUtils.formatTime(item.timestamp, isBengali)}  •  ${strings.addedByPrefix} ${item.addedBy}"
+                        FormatUtils.formatTime(item.timestamp, isBengali)
                     }
                 }
-                Text(
-                    text = metaText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (hasAuthor) {
+                        DeviceAvatar(
+                            deviceId = matchedDevice?.deviceId ?: item.addedByDeviceId,
+                            displayName = authorDisplayName,
+                            photoBase64 = matchedDevice?.photoBase64,
+                            updatedAt = matchedDevice?.updatedAt ?: 0L,
+                            size = 17.dp,
+                            borderWidth = 0.5.dp,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            text = "$authorDisplayName • $timePart",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Text(
+                            text = timePart,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.width(6.dp))
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = if (txType == TransactionType.SALE) {
-                        FormatUtils.formatTaka(item.amount, isBengali, showSign = true)
-                    } else {
-                        "-${FormatUtils.formatTaka(item.amount, isBengali)}"
-                    },
+                    text = formattedAmount,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = amountColor,
                     maxLines = 1,

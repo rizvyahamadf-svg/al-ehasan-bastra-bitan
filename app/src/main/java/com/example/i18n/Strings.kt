@@ -1,5 +1,7 @@
 package com.example.i18n
 
+import androidx.compose.runtime.Immutable
+
 enum class AppLanguage(val code: String) {
     BN("bn"),
     EN("en");
@@ -11,701 +13,838 @@ enum class AppLanguage(val code: String) {
     }
 }
 
-data class AppStrings(
-    val appName: String,
-    val appSubtitle: String,
-    val toggleLangLabel: String,
+/**
+ * Bilingual string contract implemented as an interface (rather than a data class)
+ * so it has zero constructor parameters and never hits the JVM/DEX 255-parameter limit.
+ */
+@Immutable
+interface AppStrings {
+    val appName: String
+    val appSubtitle: String
+    val toggleLangLabel: String
     // Sync Status
-    val statusOnlineSynced: String,
-    val statusOfflineSaved: String,
-    val statusLocalMode: String,
-    val statusSyncing: String,
+    val statusOnlineSynced: String
+    val statusOfflineSaved: String
+    val statusLocalMode: String
+    val statusSyncing: String
     // Lock Screen (no password hint!)
-    val lockWelcomeTitle: String,
-    val lockSubtitle: String,
-    val yourNameLabel: String,
-    val yourNamePlaceholder: String,
-    val shopPasswordLabel: String,
-    val shopPasswordPlaceholder: String,
-    val showPassword: String,
-    val hidePassword: String,
-    val unlockButton: String,
-    val errorNameRequired: String,
-    val errorWrongPassword: String,
-    val lockAutoResetNotice: String,
+    val lockWelcomeTitle: String
+    val lockSubtitle: String
+    val yourNameLabel: String
+    val yourNamePlaceholder: String
+    val shopPasswordLabel: String
+    val shopPasswordPlaceholder: String
+    val showPassword: String
+    val hidePassword: String
+    val unlockButton: String
+    val errorNameRequired: String
+    val errorWrongPassword: String
+    val lockAutoResetNotice: String
     // Bottom Nav
-    val navToday: String,
-    val navExpenses: String,
-    val navStaff: String,
-    val navHistory: String,
-    val navSettings: String,
+    val navToday: String
+    val navExpenses: String
+    val navStaff: String
+    val navHistory: String
+    val navSettings: String
     // Today / Dashboard
-    val todaySheetLabel: String,
-    val totalSales: String,
-    val totalExpenses: String,
-    val cashInHand: String,
-    val sabekCashLabel: String,
-    val editSabekCashTitle: String,
-    val sabekCashHint: String,
-    val carryFromPrevDay: String,
-    val prevDayBalanceInfo: String,
-    val sabekCashSavedMsg: String,
-    val addSale: String,
-    val addExpense: String,
-    val khataPhotosTitle: String,
-    val khataPhotosSubtitle: String,
-    val takePhoto: String,
-    val chooseGallery: String,
-    val noPhotosToday: String,
-    val todayEntriesTitle: String,
-    val filterAll: String,
-    val filterSales: String,
-    val filterExpenses: String,
-    val noEntriesToday: String,
-    val noEntriesTodayTip: String,
-    val addedByPrefix: String,
-    val saleLabel: String,
-    val generalExpenseLabel: String,
-    val shaptaLabel: String,
-    val betonLabel: String,
-    val amountLabel: String,
-    val noteLabel: String,
-    val saleNoteHint: String,
-    val expenseNoteHint: String,
-    val saveButton: String,
-    val cancelButton: String,
-    val deleteButton: String,
-    val editButton: String,
-    val confirmDeleteTitle: String,
-    val confirmDeleteEntry: String,
-    val confirmDeleteStaff: String,
-    val confirmDeletePhoto: String,
-    val errorInvalidAmount: String,
+    val todaySheetLabel: String
+    val totalSales: String
+    val totalExpenses: String
+    val cashInHand: String
+    val sabekCashLabel: String
+    val editSabekCashTitle: String
+    val sabekCashHint: String
+    val carryFromPrevDay: String
+    val prevDayBalanceInfo: String
+    val sabekCashSavedMsg: String
+    val addSale: String
+    val addExpense: String
+    val khataPhotosTitle: String
+    val khataPhotosSubtitle: String
+    val takePhoto: String
+    val chooseGallery: String
+    val noPhotosToday: String
+    val todayEntriesTitle: String
+    val filterAll: String
+    val filterSales: String
+    val filterExpenses: String
+    val noEntriesToday: String
+    val noEntriesTodayTip: String
+    val addedByPrefix: String
+    val saleLabel: String
+    val generalExpenseLabel: String
+    val shaptaLabel: String
+    val betonLabel: String
+    val amountLabel: String
+    val noteLabel: String
+    val saleNoteHint: String
+    val expenseNoteHint: String
+    val saveButton: String
+    val cancelButton: String
+    val deleteButton: String
+    val editButton: String
+    val confirmDeleteTitle: String
+    val confirmDeleteEntry: String
+    val confirmDeleteStaff: String
+    val confirmDeletePhoto: String
+    val errorInvalidAmount: String
     // Add Sale Item & Quantity Selector
-    val selectItemLabel: String,
-    val itemThreePiece: String,
-    val itemLungi: String,
-    val itemChador: String,
-    val itemGojKapor: String,
-    val itemOther: String,
-    val selectQuantityLabel: String,
-    val pcsUnit: String,
-    val gojUnit: String,
-    val customChipLabel: String,
-    val customPiecesLabel: String,
-    val gojInputLabel: String,
-    val noteOptionalLabel: String,
-    val saleExtraNoteHint: String,
-    val errorInvalidPieces: String,
-    val errorInvalidGoj: String,
-    val saveAndNextButton: String,
-    val saveAndNextExpenseButton: String,
-    val savedInlineBadge: String,
-    val saleDateLabel: String,
-    val expenseDateLabel: String,
-    val editSaleTitle: String,
-    val editExpenseTitle: String,
-    val updateButton: String,
-    val entryUpdatedMsg: String,
-    val backToToday: String,
-    val selectedDaySheetLabel: String,
-    val partyCategoryLabel: String,
-    val somitiCategoryLabel: String,
-    val catElectricity: String,
-    val catTeaSnacks: String,
-    val catTransport: String,
-    val catCarryBags: String,
-    val selectCategoryLabel: String,
-    val selectPartyLabel: String,
-    val addPartyButton: String,
-    val newPartyNameHint: String,
-    val noPartiesSavedHint: String,
-    val partySavedMsg: String,
-    val partyDeletedMsg: String,
-    val confirmDeleteParty: String,
-    val expenseExtraNoteHint: String,
-    val dailySoldSummaryTitle: String,
-    val shortThreePiece: String,
-    val shortLungi: String,
-    val shortChador: String,
-    val shortGoj: String,
-    val historySearchHint: String,
-    val allPartiesFilter: String,
-    val filterParty: String,
-    val filterSomiti: String,
-    val scopeThisMonth: String,
-    val scopeAllTime: String,
-    val filteredTotalLabel: String,
-    val noFilterMatches: String,
-    val todayStaffPayoutsTitle: String,
-    val noStaffPayoutsToday: String,
+    val selectItemLabel: String
+    val itemThreePiece: String
+    val itemLungi: String
+    val itemChador: String
+    val itemGojKapor: String
+    val itemOther: String
+    val selectQuantityLabel: String
+    val pcsUnit: String
+    val gojUnit: String
+    val customChipLabel: String
+    val customPiecesLabel: String
+    val gojInputLabel: String
+    val noteOptionalLabel: String
+    val saleExtraNoteHint: String
+    val errorInvalidPieces: String
+    val errorInvalidGoj: String
+    val saveAndNextButton: String
+    val saveAndNextExpenseButton: String
+    val savedInlineBadge: String
+    val saleDateLabel: String
+    val expenseDateLabel: String
+    val editSaleTitle: String
+    val editExpenseTitle: String
+    val updateButton: String
+    val entryUpdatedMsg: String
+    val backToToday: String
+    val selectedDaySheetLabel: String
+    val partyCategoryLabel: String
+    val somitiCategoryLabel: String
+    val catElectricity: String
+    val catTeaSnacks: String
+    val catTransport: String
+    val catCarryBags: String
+    val selectCategoryLabel: String
+    val selectPartyLabel: String
+    val addPartyButton: String
+    val newPartyNameHint: String
+    val noPartiesSavedHint: String
+    val partySavedMsg: String
+    val partyDeletedMsg: String
+    val confirmDeleteParty: String
+    val expenseExtraNoteHint: String
+    val dailySoldSummaryTitle: String
+    val shortThreePiece: String
+    val shortLungi: String
+    val shortChador: String
+    val shortGoj: String
+    val historySearchHint: String
+    val allPartiesFilter: String
+    val filterParty: String
+    val filterSomiti: String
+    val scopeThisMonth: String
+    val scopeAllTime: String
+    val filteredTotalLabel: String
+    val noFilterMatches: String
+    val todayStaffPayoutsTitle: String
+    val noStaffPayoutsToday: String
     // Photo viewer
-    val photoViewerTitle: String,
-    val closeLabel: String,
-    val shareLabel: String,
-    val zoomTip: String,
-    val photoSavedMsg: String,
-    val photoUploadingCloud: String,
-    val photoErrorMsg: String,
+    val photoViewerTitle: String
+    val closeLabel: String
+    val shareLabel: String
+    val zoomTip: String
+    val photoSavedMsg: String
+    val photoUploadingCloud: String
+    val photoErrorMsg: String
     // Expenses Tab
-    val expensesTabTitle: String,
-    val tabGeneralExpense: String,
-    val tabStaffPayout: String,
-    val selectStaffLabel: String,
-    val noStaffYetWarning: String,
-    val payoutTypeLabel: String,
-    val shaptaFull: String,
-    val betonFull: String,
-    val staffBalancePreview: String,
-    val quickNotesGeneral: List<String>,
-    val recordExpenseButton: String,
-    val recordPayoutButton: String,
-    val todayExpenseListTitle: String,
-    val noExpensesToday: String,
-    val expenseSavedMsg: String,
-    val saleSavedMsg: String,
-    val payoutSavedMsg: String,
-    val autoDeductHint: String,
+    val expensesTabTitle: String
+    val tabGeneralExpense: String
+    val tabStaffPayout: String
+    val selectStaffLabel: String
+    val noStaffYetWarning: String
+    val payoutTypeLabel: String
+    val shaptaFull: String
+    val betonFull: String
+    val staffBalancePreview: String
+    val quickNotesGeneral: List<String>
+    val recordExpenseButton: String
+    val recordPayoutButton: String
+    val todayExpenseListTitle: String
+    val noExpensesToday: String
+    val expenseSavedMsg: String
+    val saleSavedMsg: String
+    val payoutSavedMsg: String
+    val autoDeductHint: String
     // Staff Tab
-    val staffTabTitle: String,
-    val addStaffButton: String,
-    val editStaffTitle: String,
-    val addStaffTitle: String,
-    val staffNameLabel: String,
-    val staffPhoneLabel: String,
-    val staffRoleLabel: String,
-    val monthlySalaryLabel: String,
-    val totalPayrollLabel: String,
-    val totalTakenLabel: String,
-    val totalRemainingLabel: String,
-    val takenSoFarLabel: String,
-    val remainingPayableLabel: String,
-    val overdrawnBadge: String,
-    val settledBadge: String,
-    val noStaffTitle: String,
-    val noStaffSubtitle: String,
-    val staffLedgerTitle: String,
-    val giveShaptaBeton: String,
-    val noPayoutsThisMonth: String,
-    val staffSavedMsg: String,
-    val errorStaffNameSalary: String,
-    val tapToViewLedger: String,
+    val staffTabTitle: String
+    val addStaffButton: String
+    val editStaffTitle: String
+    val addStaffTitle: String
+    val staffNameLabel: String
+    val staffPhoneLabel: String
+    val staffRoleLabel: String
+    val monthlySalaryLabel: String
+    val totalPayrollLabel: String
+    val totalTakenLabel: String
+    val totalRemainingLabel: String
+    val takenSoFarLabel: String
+    val remainingPayableLabel: String
+    val overdrawnBadge: String
+    val settledBadge: String
+    val noStaffTitle: String
+    val noStaffSubtitle: String
+    val staffLedgerTitle: String
+    val giveShaptaBeton: String
+    val noPayoutsThisMonth: String
+    val staffSavedMsg: String
+    val errorStaffNameSalary: String
+    val tapToViewLedger: String
     // History Tab
-    val historyTabTitle: String,
-    val monthlySummaryTitle: String,
-    val monthlySales: String,
-    val monthlyExpenses: String,
-    val monthlyNetCash: String,
-    val pickDateButton: String,
-    val entriesCountSuffix: String,
-    val photosCountSuffix: String,
-    val noHistoryTitle: String,
-    val noHistorySubtitle: String,
-    val dailyBreakdownTitle: String,
-    val attachPhotoButton: String,
-    val noDataForSelectedDate: String,
+    val historyTabTitle: String
+    val monthlySummaryTitle: String
+    val monthlySales: String
+    val monthlyExpenses: String
+    val monthlyNetCash: String
+    val pickDateButton: String
+    val entriesCountSuffix: String
+    val photosCountSuffix: String
+    val noHistoryTitle: String
+    val noHistorySubtitle: String
+    val dailyBreakdownTitle: String
+    val attachPhotoButton: String
+    val noDataForSelectedDate: String
     // Settings Tab
-    val settingsTabTitle: String,
-    val profileSectionTitle: String,
-    val saveNameButton: String,
-    val nameUpdatedMsg: String,
-    val languageSectionTitle: String,
-    val securitySectionTitle: String,
-    val currentPasswordLabel: String,
-    val newPasswordLabel: String,
-    val confirmNewPasswordLabel: String,
-    val changePasswordButton: String,
-    val passwordChangedMsg: String,
-    val errorCurrentPasswordWrong: String,
-    val errorPasswordTooShort: String,
-    val errorPasswordMismatch: String,
-    val cloudSyncTitle: String,
-    val cloudSyncSubtitle: String,
-    val firebaseConfigLabel: String,
-    val firebaseConfigHint: String,
-    val connectCloudButton: String,
-    val syncNowButton: String,
-    val disconnectCloudButton: String,
-    val cloudConnectedMsg: String,
-    val cloudDisconnectedMsg: String,
-    val cloudInvalidConfigMsg: String,
-    val syncSuccessMsg: String,
-    val syncFailedMsg: String,
-    val lastSyncedPrefix: String,
-    val neverSynced: String,
-    val cloudinarySectionTitle: String,
-    val cloudinaryCloudNameLabel: String,
-    val cloudinaryPresetLabel: String,
-    val saveCloudinaryButton: String,
-    val cloudinarySavedMsg: String,
-    val cloudinaryHint: String,
-    val backupSectionTitle: String,
-    val exportBackupButton: String,
-    val importBackupButton: String,
-    val exportSuccessMsg: String,
-    val importSuccessMsg: String,
-    val importFailedMsg: String,
-    val lockAppButton: String,
-    val lockAppSubtitle: String,
-    val entriesUnit: String,
-)
+    val settingsTabTitle: String
+    val profileSectionTitle: String
+    val saveNameButton: String
+    val nameUpdatedMsg: String
+    val languageSectionTitle: String
+    val securitySectionTitle: String
+    val currentPasswordLabel: String
+    val newPasswordLabel: String
+    val confirmNewPasswordLabel: String
+    val changePasswordButton: String
+    val passwordChangedMsg: String
+    val errorCurrentPasswordWrong: String
+    val errorPasswordTooShort: String
+    val errorPasswordMismatch: String
+    val cloudSyncTitle: String
+    val cloudSyncSubtitle: String
+    val firebaseConfigLabel: String
+    val firebaseConfigHint: String
+    val connectCloudButton: String
+    val syncNowButton: String
+    val disconnectCloudButton: String
+    val cloudConnectedMsg: String
+    val cloudDisconnectedMsg: String
+    val cloudInvalidConfigMsg: String
+    val syncSuccessMsg: String
+    val syncFailedMsg: String
+    val lastSyncedPrefix: String
+    val neverSynced: String
+    val cloudinarySectionTitle: String
+    val cloudinaryCloudNameLabel: String
+    val cloudinaryPresetLabel: String
+    val saveCloudinaryButton: String
+    val cloudinarySavedMsg: String
+    val cloudinaryHint: String
+    val backupSectionTitle: String
+    val exportBackupButton: String
+    val importBackupButton: String
+    val exportSuccessMsg: String
+    val importSuccessMsg: String
+    val importFailedMsg: String
+    val lockAppButton: String
+    val lockAppSubtitle: String
+    val entriesUnit: String
+    // Multi-Item Sale, Return & Exchange
+    val addAnotherItem: String
+    val addToListButton: String
+    val totalAmountLabel: String
+    val selectedItemsLabel: String
+    val itemAddedHint: String
+    val returnLabel: String
+    val returnBadge: String
+    val refundAmountLabel: String
+    val returnSavedMsg: String
+    val editReturnTitle: String
+    val filterReturns: String
+    val saveAndNextReturnButton: String
+    val exchangeLabel: String
+    val exchangeBadge: String
+    val returnedItemSection: String
+    val newGivenItemSection: String
+    val priceDiffLabel: String
+    val diffCustomerPaid: String
+    val diffRefunded: String
+    val diffEven: String
+    val exchangeSavedMsg: String
+    val editExchangeTitle: String
+    val filterExchanges: String
+    val saveAndNextExchangeButton: String
+    val errorAddItemRequired: String
+    // Multi-Device User Profiles & Logged-in Devices
+    val devicesSectionTitle: String
+    val myProfileTitle: String
+    val thisDeviceBadge: String
+    val allDevicesTitle: String
+    val changePhotoButton: String
+    val chooseFromGallery: String
+    val takeProfilePhoto: String
+    val editDeviceTitle: String
+    val deviceLabelInput: String
+    val removeDeviceButton: String
+    val confirmRemoveDevice: String
+    val deviceUpdatedMsg: String
+    val profilePhotoUpdatedMsg: String
+    val deviceRemovedMsg: String
+    val noOtherDevices: String
+    val deviceOnline: String
+    val removePhotoButton: String
+}
 
-val BengaliStrings = AppStrings(
-    appName = "আল-এহসান বস্ত্র বিতান",
-    appSubtitle = "দৈনিক হিসাব ও স্টাফ ব্যবস্থাপনা",
-    toggleLangLabel = "EN",
-    statusOnlineSynced = "অনলাইন সিঙ্কড",
-    statusOfflineSaved = "অফলাইনে সংরক্ষিত",
-    statusLocalMode = "লোকাল মোড",
-    statusSyncing = "সিঙ্ক হচ্ছে...",
-    lockWelcomeTitle = "দোকান আনলক করুন",
-    lockSubtitle = "আপনার নাম ও দোকানের পাসওয়ার্ড দিয়ে প্রবেশ করুন",
-    yourNameLabel = "আপনার নাম",
-    yourNamePlaceholder = "যেমন: মালিক, ম্যানেজার বা স্টাফ",
-    shopPasswordLabel = "দোকানের পাসওয়ার্ড",
-    shopPasswordPlaceholder = "পাসওয়ার্ড লিখুন",
-    showPassword = "পাসওয়ার্ড দেখুন",
-    hidePassword = "পাসওয়ার্ড লুকান",
-    unlockButton = "প্রবেশ করুন",
-    errorNameRequired = "অনুগ্রহ করে আপনার নাম লিখুন",
-    errorWrongPassword = "পাসওয়ার্ড সঠিক নয়, আবার চেষ্টা করুন",
-    lockAutoResetNotice = "অন্য ডিভাইস থেকে দোকানের পাসওয়ার্ড পরিবর্তন করা হয়েছে। নতুন পাসওয়ার্ড দিন।",
-    navToday = "আজকের হিসাব",
-    navExpenses = "খরচ",
-    navStaff = "স্টাফ",
-    navHistory = "আগের হিসাব",
-    navSettings = "সেটিংস",
-    todaySheetLabel = "আজকের খাতা",
-    totalSales = "আজকের বিক্রি",
-    totalExpenses = "আজকের খরচ",
-    cashInHand = "হাতে নগদ",
-    sabekCashLabel = "সাবেক ক্যাশ",
-    editSabekCashTitle = "সাবেক ক্যাশ লিখুন",
-    sabekCashHint = "আগের দিনের জের বা শুরুর ক্যাশ (যেমন: ৫০০)",
-    carryFromPrevDay = "আগের দিনের জের আনুন",
-    prevDayBalanceInfo = "আগের দিনের সমাপনী জের",
-    sabekCashSavedMsg = "সাবেক ক্যাশ সংরক্ষণ করা হয়েছে",
-    addSale = "+ বিক্রি যোগ করুন",
-    addExpense = "+ খরচ যোগ করুন",
-    khataPhotosTitle = "দৈনিক হিসাব খাতার ছবি",
-    khataPhotosSubtitle = "হাতে লেখা খাতার পাতা সংরক্ষণ করুন",
-    takePhoto = "ক্যামেরা",
-    chooseGallery = "গ্যালারি",
-    noPhotosToday = "আজকের খাতার কোনো ছবি যোগ করা হয়নি",
-    todayEntriesTitle = "আজকের লেনদেন",
-    filterAll = "সব",
-    filterSales = "বিক্রি",
-    filterExpenses = "খরচ",
-    noEntriesToday = "আজ এখনো কোনো হিসাব যোগ হয়নি",
-    noEntriesTodayTip = "শুরু করতে উপরের \"বিক্রি যোগ করুন\" বা \"খরচ যোগ করুন\" বাটনে ট্যাপ করুন।",
-    addedByPrefix = "লিখেছেন:",
-    saleLabel = "বিক্রি",
-    generalExpenseLabel = "সাধারণ খরচ",
-    shaptaLabel = "সাপ্তা",
-    betonLabel = "বেতন",
-    amountLabel = "টাকার পরিমাণ (৳)",
-    noteLabel = "বিবরণ / নোট",
-    saleNoteHint = "যেমন: শাড়ি, থ্রি-পিস, লুঙ্গি বিক্রি",
-    expenseNoteHint = "যেমন: বিদ্যুৎ বিল, চা-নাস্তা, ভাড়া",
-    saveButton = "সংরক্ষণ করুন",
-    cancelButton = "বাতিল",
-    deleteButton = "মুছে ফেলুন",
-    editButton = "সম্পাদনা",
-    confirmDeleteTitle = "নিশ্চিত করুন",
-    confirmDeleteEntry = "আপনি কি এই লেনদেনটি মুছে ফেলতে চান?",
-    confirmDeleteStaff = "এই স্টাফকে তালিকা থেকে মুছে ফেলতে চান? আগের খরচের হিসাব অক্ষুণ্ণ থাকবে।",
-    confirmDeletePhoto = "খাতার এই ছবিটি মুছে ফেলতে চান?",
-    errorInvalidAmount = "সঠিক টাকার পরিমাণ লিখুন",
-    selectItemLabel = "পণ্য নির্বাচন করুন",
-    itemThreePiece = "থ্রি-পিস ড্রেস",
-    itemLungi = "লুঙ্গি",
-    itemChador = "চাদর",
-    itemGojKapor = "গজ কাপড়",
-    itemOther = "অন্যান্য",
-    selectQuantityLabel = "পরিমাণ নির্বাচন করুন",
-    pcsUnit = "পিস",
-    gojUnit = "গজ",
-    customChipLabel = "কাস্টম",
-    customPiecesLabel = "কত পিস?",
-    gojInputLabel = "কত গজ? (যেমন: 1.5, 2.5)",
-    noteOptionalLabel = "বিবরণ / নোট (ঐচ্ছিক)",
-    saleExtraNoteHint = "অতিরিক্ত কোনো তথ্য (রঙ, ক্রেতা ইত্যাদি)",
-    errorInvalidPieces = "সঠিক পিস সংখ্যা লিখুন",
-    errorInvalidGoj = "সঠিক গজের পরিমাণ লিখুন (যেমন: 1.5)",
-    saveAndNextButton = "সেভ + পরের বিক্রি",
-    saveAndNextExpenseButton = "সেভ + পরের খরচ",
-    savedInlineBadge = "✓ সংরক্ষিত",
-    saleDateLabel = "বিক্রির তারিখ",
-    expenseDateLabel = "খরচের তারিখ",
-    editSaleTitle = "বিক্রি এডিট করুন",
-    editExpenseTitle = "খরচ এডিট করুন",
-    updateButton = "আপডেট করুন",
-    entryUpdatedMsg = "লেনদেন আপডেট করা হয়েছে",
-    backToToday = "আজকে ফিরুন",
-    selectedDaySheetLabel = "নির্বাচিত দিনের খাতা",
-    partyCategoryLabel = "পার্টি",
-    somitiCategoryLabel = "সমিতি",
-    catElectricity = "বিদ্যুৎ বিল",
-    catTeaSnacks = "চা-নাস্তা",
-    catTransport = "যাতায়াত / ভাড়া",
-    catCarryBags = "পলিথিন / ব্যাগ",
-    selectCategoryLabel = "খরচের ধরন নির্বাচন করুন",
-    selectPartyLabel = "পার্টির নাম নির্বাচন করুন",
-    addPartyButton = "+ নতুন পার্টি",
-    newPartyNameHint = "যেমন: রহমান টেক্সটাইল, মদিনা বস্ত্রালয়",
-    noPartiesSavedHint = "এখনো কোনো পার্টির নাম সেভ করা নেই — \"+ নতুন পার্টি\" ট্যাপ করুন",
-    partySavedMsg = "পার্টির নাম সংরক্ষিত হয়েছে",
-    partyDeletedMsg = "পার্টির নাম মুছে ফেলা হয়েছে",
-    confirmDeleteParty = "এই সেভ করা পার্টির নামটি তালিকা থেকে মুছে ফেলতে চান?",
-    expenseExtraNoteHint = "অতিরিক্ত কোনো বিবরণ বা নোট",
-    dailySoldSummaryTitle = "দৈনিক বিক্রির সামারি",
-    shortThreePiece = "থ্রি-পিস",
-    shortLungi = "লুঙ্গি",
-    shortChador = "চাদর",
-    shortGoj = "গজ কাপড়",
-    historySearchHint = "পার্টি, আইটেম বা নোট খুঁজুন...",
-    allPartiesFilter = "সব পার্টি",
-    filterParty = "পার্টি",
-    filterSomiti = "সমিতি",
-    scopeThisMonth = "এই মাস",
-    scopeAllTime = "সব মাস",
-    filteredTotalLabel = "ফিল্টার মোট",
-    noFilterMatches = "এই ফিল্টারের সাথে মিলছে এমন কোনো লেনদেন পাওয়া যায়নি",
-    todayStaffPayoutsTitle = "আজকের স্টাফ পেমেন্ট (আলাদা খাতা)",
-    noStaffPayoutsToday = "আজ কোনো স্টাফকে সাপ্তা বা বেতন দেওয়া হয়নি",
-    photoViewerTitle = "হিসাব খাতার ছবি",
-    closeLabel = "বন্ধ করুন",
-    shareLabel = "শেয়ার",
-    zoomTip = "জুম করতে দুই আঙুলে পিঞ্চ বা ডাবল-ট্যাপ করুন",
-    photoSavedMsg = "খাতার ছবি সংরক্ষণ করা হয়েছে",
-    photoUploadingCloud = "ক্লাউডে আপলোড হচ্ছে...",
-    photoErrorMsg = "ছবি সংরক্ষণ করা যায়নি",
-    expensesTabTitle = "খরচ ও স্টাফ পেমেন্ট",
-    tabGeneralExpense = "সাধারণ খরচ",
-    tabStaffPayout = "স্টাফ খরচ",
-    selectStaffLabel = "স্টাফ নির্বাচন করুন",
-    noStaffYetWarning = "প্রথমে স্টাফ ট্যাব থেকে অন্তত একজন স্টাফ যোগ করুন।",
-    payoutTypeLabel = "পেমেন্টের ধরন",
-    shaptaFull = "সাপ্তা (সাপ্তাহিক অগ্রিম)",
-    betonFull = "বেতন (মাসিক বেতন)",
-    staffBalancePreview = "চলতি মাসের বাকি পাওনা:",
-    quickNotesGeneral = listOf("বিদ্যুৎ বিল", "চা-নাস্তা", "যাতায়াত / ভাড়া", "পার্টি", "সমিতি", "পলিথিন / ব্যাগ"),
-    recordExpenseButton = "খরচ সংরক্ষণ করুন",
-    recordPayoutButton = "স্টাফ পেমেন্ট সংরক্ষণ করুন",
-    todayExpenseListTitle = "আজকের খরচের তালিকা",
-    noExpensesToday = "আজ এখনো কোনো খরচ লেখা হয়নি",
-    expenseSavedMsg = "খরচ সংরক্ষণ করা হয়েছে",
-    saleSavedMsg = "বিক্রি সংরক্ষণ করা হয়েছে",
-    payoutSavedMsg = "স্টাফ পেমেন্ট স্টাফ খাতায় সংরক্ষিত হয়েছে",
-    autoDeductHint = "স্টাফের বেতন ও সাপ্তা শুধু স্টাফ খাতায় সংরক্ষিত থাকবে — এটি আজকের বিক্রি, খরচ বা হাতে নগদ থেকে কাটা হবে না।",
-    staffTabTitle = "স্টাফ ও বেতন ব্যবস্থাপনা",
-    addStaffButton = "নতুন স্টাফ",
-    editStaffTitle = "স্টাফের তথ্য সম্পাদনা",
-    addStaffTitle = "নতুন স্টাফ যোগ করুন",
-    staffNameLabel = "স্টাফের নাম",
-    staffPhoneLabel = "মোবাইল নম্বর",
-    staffRoleLabel = "পদবি / কাজ",
-    monthlySalaryLabel = "মাসিক বেতন (৳)",
-    totalPayrollLabel = "মোট বেতন",
-    totalTakenLabel = "মোট নেওয়া",
-    totalRemainingLabel = "মোট বাকি",
-    takenSoFarLabel = "সাপ্তা / অগ্রিম নেওয়া",
-    remainingPayableLabel = "বাকি পাওনা",
-    overdrawnBadge = "অতিরিক্ত নেওয়া",
-    settledBadge = "পরিশোধিত",
-    noStaffTitle = "কোনো স্টাফ যোগ করা হয়নি",
-    noStaffSubtitle = "স্টাফদের সাপ্তা ও বেতন হিসাব করতে \"নতুন স্টাফ\" বাটনে ট্যাপ করুন।",
-    staffLedgerTitle = "মাসিক সাপ্তা ও বেতনের খাতা",
-    giveShaptaBeton = "+ সাপ্তা / বেতন দিন",
-    noPayoutsThisMonth = "এই মাসে এখনো কোনো সাপ্তা বা বেতন নেওয়া হয়নি।",
-    staffSavedMsg = "স্টাফের তথ্য সংরক্ষণ করা হয়েছে",
-    errorStaffNameSalary = "নাম ও সঠিক মাসিক বেতন লিখুন",
-    tapToViewLedger = "বিস্তারিত খাতা দেখতে ট্যাপ করুন",
-    historyTabTitle = "আগের হিসাব (আর্কাইভ)",
-    monthlySummaryTitle = "মাসিক সারসংক্ষেপ",
-    monthlySales = "মোট বিক্রি",
-    monthlyExpenses = "মোট খরচ",
-    monthlyNetCash = "নিট নগদ",
-    pickDateButton = "তারিখ খুঁজুন",
-    entriesCountSuffix = "টি এন্ট্রি",
-    photosCountSuffix = "টি ছবি",
-    noHistoryTitle = "এই মাসে কোনো হিসাব নেই",
-    noHistorySubtitle = "অন্য মাস বেছে নিন অথবা আজকের হিসাব যোগ করুন।",
-    dailyBreakdownTitle = "দৈনিক বিস্তারিত হিসাব",
-    attachPhotoButton = "ছবি যোগ করুন",
-    noDataForSelectedDate = "এই তারিখে কোনো লেনদেন বা ছবি পাওয়া যায়নি।",
-    settingsTabTitle = "সেটিংস",
-    profileSectionTitle = "আপনার প্রোফাইল",
-    saveNameButton = "নাম আপডেট করুন",
-    nameUpdatedMsg = "আপনার নাম আপডেট হয়েছে",
-    languageSectionTitle = "ভাষা নির্বাচন (Language)",
-    securitySectionTitle = "দোকানের নিরাপত্তা পাসওয়ার্ড",
-    currentPasswordLabel = "বর্তমান পাসওয়ার্ড",
-    newPasswordLabel = "নতুন পাসওয়ার্ড",
-    confirmNewPasswordLabel = "নতুন পাসওয়ার্ড নিশ্চিত করুন",
-    changePasswordButton = "পাসওয়ার্ড পরিবর্তন করুন",
-    passwordChangedMsg = "পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে",
-    errorCurrentPasswordWrong = "বর্তমান পাসওয়ার্ড সঠিক নয়",
-    errorPasswordTooShort = "পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে",
-    errorPasswordMismatch = "নতুন পাসওয়ার্ড দুটি মেলেনি",
-    cloudSyncTitle = "ক্লাউড সিঙ্ক (Firebase Config)",
-    cloudSyncSubtitle = "বিল্ট-ইন Firebase ক্লাউড সিঙ্ক স্বয়ংক্রিয়ভাবে চালু আছে। প্রয়োজন হলে অন্য Firebase Web Config JSON পেস্ট করে পরিবর্তন করতে পারেন।",
-    firebaseConfigLabel = "Firebase Web Config JSON",
-    firebaseConfigHint = """{"apiKey":"...","projectId":"...","authDomain":"..."}""",
-    connectCloudButton = "সংযুক্ত করুন ও সিঙ্ক করুন",
-    syncNowButton = "এখনই সিঙ্ক করুন",
-    disconnectCloudButton = "সংযোগ বিচ্ছিন্ন করুন",
-    cloudConnectedMsg = "ক্লাউড সিঙ্ক চালু হয়েছে",
-    cloudDisconnectedMsg = "ক্লাউড সংযোগ বিচ্ছিন্ন করা হয়েছে (লোকাল মোড)",
-    cloudInvalidConfigMsg = "সঠিক Firebase Config JSON দিন (apiKey ও projectId প্রয়োজন)",
-    syncSuccessMsg = "ক্লাউডের সাথে সফলভাবে সিঙ্ক হয়েছে",
-    syncFailedMsg = "সিঙ্ক করা যায়নি — ইন্টারনেট বা Firebase rules পরীক্ষা করুন",
-    lastSyncedPrefix = "সর্বশেষ সিঙ্ক:",
-    neverSynced = "এখনো সিঙ্ক হয়নি",
-    cloudinarySectionTitle = "Cloudinary ছবি আপলোড (ঐচ্ছিক)",
-    cloudinaryCloudNameLabel = "Cloud Name",
-    cloudinaryPresetLabel = "Unsigned Upload Preset",
-    saveCloudinaryButton = "Cloudinary সেভ করুন",
-    cloudinarySavedMsg = "Cloudinary সেটিংস সংরক্ষিত হয়েছে",
-    cloudinaryHint = "খাতার ছবি Firestore-এর বদলে Cloudinary-তে রাখতে এটি সেট করুন।",
-    backupSectionTitle = "ডেটা ব্যাকআপ ও পুনরুদ্ধার",
-    exportBackupButton = "ব্যাকআপ এক্সপোর্ট (JSON)",
-    importBackupButton = "ব্যাকআপ ইম্পোর্ট",
-    exportSuccessMsg = "ব্যাকআপ ফাইল প্রস্তুত হয়েছে",
-    importSuccessMsg = "ব্যাকআপ সফলভাবে পুনরুদ্ধার হয়েছে",
-    importFailedMsg = "ব্যাকআপ ফাইল পড়া যায়নি",
-    lockAppButton = "অ্যাপ লক করুন",
-    lockAppSubtitle = "পুনরায় পাসওয়ার্ড দিয়ে প্রবেশ করতে হবে",
-    entriesUnit = "টি",
-)
+object BengaliStrings : AppStrings {
+    override val appName = "আল-এহসান বস্ত্র বিতান"
+    override val appSubtitle = "দৈনিক হিসাব ও স্টাফ ব্যবস্থাপনা"
+    override val toggleLangLabel = "EN"
+    override val statusOnlineSynced = "অনলাইন সিঙ্কড"
+    override val statusOfflineSaved = "অফলাইনে সংরক্ষিত"
+    override val statusLocalMode = "লোকাল মোড"
+    override val statusSyncing = "সিঙ্ক হচ্ছে..."
+    override val lockWelcomeTitle = "দোকান আনলক করুন"
+    override val lockSubtitle = "আপনার নাম ও দোকানের পাসওয়ার্ড দিয়ে প্রবেশ করুন"
+    override val yourNameLabel = "আপনার নাম"
+    override val yourNamePlaceholder = "যেমন: মালিক, ম্যানেজার বা স্টাফ"
+    override val shopPasswordLabel = "দোকানের পাসওয়ার্ড"
+    override val shopPasswordPlaceholder = "পাসওয়ার্ড লিখুন"
+    override val showPassword = "পাসওয়ার্ড দেখুন"
+    override val hidePassword = "পাসওয়ার্ড লুকান"
+    override val unlockButton = "প্রবেশ করুন"
+    override val errorNameRequired = "অনুগ্রহ করে আপনার নাম লিখুন"
+    override val errorWrongPassword = "পাসওয়ার্ড সঠিক নয়, আবার চেষ্টা করুন"
+    override val lockAutoResetNotice = "অন্য ডিভাইস থেকে দোকানের পাসওয়ার্ড পরিবর্তন করা হয়েছে। নতুন পাসওয়ার্ড দিন।"
+    override val navToday = "আজকের হিসাব"
+    override val navExpenses = "খরচ"
+    override val navStaff = "স্টাফ"
+    override val navHistory = "আগের হিসাব"
+    override val navSettings = "সেটিংস"
+    override val todaySheetLabel = "আজকের খাতা"
+    override val totalSales = "আজকের বিক্রি"
+    override val totalExpenses = "আজকের খরচ"
+    override val cashInHand = "হাতে নগদ"
+    override val sabekCashLabel = "সাবেক ক্যাশ"
+    override val editSabekCashTitle = "সাবেক ক্যাশ লিখুন"
+    override val sabekCashHint = "আগের দিনের জের বা শুরুর ক্যাশ (যেমন: ৫০০)"
+    override val carryFromPrevDay = "আগের দিনের জের আনুন"
+    override val prevDayBalanceInfo = "আগের দিনের সমাপনী জের"
+    override val sabekCashSavedMsg = "সাবেক ক্যাশ সংরক্ষণ করা হয়েছে"
+    override val addSale = "+ বিক্রি যোগ করুন"
+    override val addExpense = "+ খরচ যোগ করুন"
+    override val khataPhotosTitle = "দৈনিক হিসাব খাতার ছবি"
+    override val khataPhotosSubtitle = "হাতে লেখা খাতার পাতা সংরক্ষণ করুন"
+    override val takePhoto = "ক্যামেরা"
+    override val chooseGallery = "গ্যালারি"
+    override val noPhotosToday = "আজকের খাতার কোনো ছবি যোগ করা হয়নি"
+    override val todayEntriesTitle = "আজকের লেনদেন"
+    override val filterAll = "সব"
+    override val filterSales = "বিক্রি"
+    override val filterExpenses = "খরচ"
+    override val noEntriesToday = "আজ এখনো কোনো হিসাব যোগ হয়নি"
+    override val noEntriesTodayTip = "শুরু করতে উপরের \"বিক্রি যোগ করুন\" বা \"খরচ যোগ করুন\" বাটনে ট্যাপ করুন।"
+    override val addedByPrefix = "লিখেছেন:"
+    override val saleLabel = "বিক্রি"
+    override val generalExpenseLabel = "সাধারণ খরচ"
+    override val shaptaLabel = "সাপ্তা"
+    override val betonLabel = "বেতন"
+    override val amountLabel = "টাকার পরিমাণ (৳)"
+    override val noteLabel = "বিবরণ / নোট"
+    override val saleNoteHint = "যেমন: শাড়ি, থ্রি-পিস, লুঙ্গি বিক্রি"
+    override val expenseNoteHint = "যেমন: বিদ্যুৎ বিল, চা-নাস্তা, ভাড়া"
+    override val saveButton = "সংরক্ষণ করুন"
+    override val cancelButton = "বাতিল"
+    override val deleteButton = "মুছে ফেলুন"
+    override val editButton = "সম্পাদনা"
+    override val confirmDeleteTitle = "নিশ্চিত করুন"
+    override val confirmDeleteEntry = "আপনি কি এই লেনদেনটি মুছে ফেলতে চান?"
+    override val confirmDeleteStaff = "এই স্টাফকে তালিকা থেকে মুছে ফেলতে চান? আগের খরচের হিসাব অক্ষুণ্ণ থাকবে।"
+    override val confirmDeletePhoto = "খাতার এই ছবিটি মুছে ফেলতে চান?"
+    override val errorInvalidAmount = "সঠিক টাকার পরিমাণ লিখুন"
+    override val selectItemLabel = "পণ্য নির্বাচন করুন"
+    override val itemThreePiece = "থ্রি-পিস ড্রেস"
+    override val itemLungi = "লুঙ্গি"
+    override val itemChador = "চাদর"
+    override val itemGojKapor = "গজ কাপড়"
+    override val itemOther = "অন্যান্য"
+    override val selectQuantityLabel = "পরিমাণ নির্বাচন করুন"
+    override val pcsUnit = "পিস"
+    override val gojUnit = "গজ"
+    override val customChipLabel = "কাস্টম"
+    override val customPiecesLabel = "কত পিস?"
+    override val gojInputLabel = "কত গজ? (যেমন: 1.5, 2.5)"
+    override val noteOptionalLabel = "বিবরণ / নোট (ঐচ্ছিক)"
+    override val saleExtraNoteHint = "অতিরিক্ত কোনো তথ্য (রঙ, ক্রেতা ইত্যাদি)"
+    override val errorInvalidPieces = "সঠিক পিস সংখ্যা লিখুন"
+    override val errorInvalidGoj = "সঠিক গজের পরিমাণ লিখুন (যেমন: 1.5)"
+    override val saveAndNextButton = "সেভ + পরের বিক্রি"
+    override val saveAndNextExpenseButton = "সেভ + পরের খরচ"
+    override val savedInlineBadge = "✓ সংরক্ষিত"
+    override val saleDateLabel = "বিক্রির তারিখ"
+    override val expenseDateLabel = "খরচের তারিখ"
+    override val editSaleTitle = "বিক্রি এডিট করুন"
+    override val editExpenseTitle = "খরচ এডিট করুন"
+    override val updateButton = "আপডেট করুন"
+    override val entryUpdatedMsg = "লেনদেন আপডেট করা হয়েছে"
+    override val backToToday = "আজকে ফিরুন"
+    override val selectedDaySheetLabel = "নির্বাচিত দিনের খাতা"
+    override val partyCategoryLabel = "পার্টি"
+    override val somitiCategoryLabel = "সমিতি"
+    override val catElectricity = "বিদ্যুৎ বিল"
+    override val catTeaSnacks = "চা-নাস্তা"
+    override val catTransport = "যাতায়াত / ভাড়া"
+    override val catCarryBags = "পলিথিন / ব্যাগ"
+    override val selectCategoryLabel = "খরচের ধরন নির্বাচন করুন"
+    override val selectPartyLabel = "পার্টির নাম নির্বাচন করুন"
+    override val addPartyButton = "+ নতুন পার্টি"
+    override val newPartyNameHint = "যেমন: রহমান টেক্সটাইল, মদিনা বস্ত্রালয়"
+    override val noPartiesSavedHint = "এখনো কোনো পার্টির নাম সেভ করা নেই — \"+ নতুন পার্টি\" ট্যাপ করুন"
+    override val partySavedMsg = "পার্টির নাম সংরক্ষিত হয়েছে"
+    override val partyDeletedMsg = "পার্টির নাম মুছে ফেলা হয়েছে"
+    override val confirmDeleteParty = "এই সেভ করা পার্টির নামটি তালিকা থেকে মুছে ফেলতে চান?"
+    override val expenseExtraNoteHint = "অতিরিক্ত কোনো বিবরণ বা নোট"
+    override val dailySoldSummaryTitle = "দৈনিক বিক্রির সামারি"
+    override val shortThreePiece = "থ্রি-পিস"
+    override val shortLungi = "লুঙ্গি"
+    override val shortChador = "চাদর"
+    override val shortGoj = "গজ কাপড়"
+    override val historySearchHint = "পার্টি, আইটেম বা নোট খুঁজুন..."
+    override val allPartiesFilter = "সব পার্টি"
+    override val filterParty = "পার্টি"
+    override val filterSomiti = "সমিতি"
+    override val scopeThisMonth = "এই মাস"
+    override val scopeAllTime = "সব মাস"
+    override val filteredTotalLabel = "ফিল্টার মোট"
+    override val noFilterMatches = "এই ফিল্টারের সাথে মিলছে এমন কোনো লেনদেন পাওয়া যায়নি"
+    override val todayStaffPayoutsTitle = "আজকের স্টাফ পেমেন্ট (আলাদা খাতা)"
+    override val noStaffPayoutsToday = "আজ কোনো স্টাফকে সাপ্তা বা বেতন দেওয়া হয়নি"
+    override val photoViewerTitle = "হিসাব খাতার ছবি"
+    override val closeLabel = "বন্ধ করুন"
+    override val shareLabel = "শেয়ার"
+    override val zoomTip = "জুম করতে দুই আঙুলে পিঞ্চ বা ডাবল-ট্যাপ করুন"
+    override val photoSavedMsg = "খাতার ছবি সংরক্ষণ করা হয়েছে"
+    override val photoUploadingCloud = "ক্লাউডে আপলোড হচ্ছে..."
+    override val photoErrorMsg = "ছবি সংরক্ষণ করা যায়নি"
+    override val expensesTabTitle = "খরচ ও স্টাফ পেমেন্ট"
+    override val tabGeneralExpense = "সাধারণ খরচ"
+    override val tabStaffPayout = "স্টাফ খরচ"
+    override val selectStaffLabel = "স্টাফ নির্বাচন করুন"
+    override val noStaffYetWarning = "প্রথমে স্টাফ ট্যাব থেকে অন্তত একজন স্টাফ যোগ করুন।"
+    override val payoutTypeLabel = "পেমেন্টের ধরন"
+    override val shaptaFull = "সাপ্তা (সাপ্তাহিক অগ্রিম)"
+    override val betonFull = "বেতন (মাসিক বেতন)"
+    override val staffBalancePreview = "চলতি মাসের বাকি পাওনা:"
+    override val quickNotesGeneral = listOf("বিদ্যুৎ বিল", "চা-নাস্তা", "যাতায়াত / ভাড়া", "পার্টি", "সমিতি", "পলিথিন / ব্যাগ")
+    override val recordExpenseButton = "খরচ সংরক্ষণ করুন"
+    override val recordPayoutButton = "স্টাফ পেমেন্ট সংরক্ষণ করুন"
+    override val todayExpenseListTitle = "আজকের খরচের তালিকা"
+    override val noExpensesToday = "আজ এখনো কোনো খরচ লেখা হয়নি"
+    override val expenseSavedMsg = "খরচ সংরক্ষণ করা হয়েছে"
+    override val saleSavedMsg = "বিক্রি সংরক্ষণ করা হয়েছে"
+    override val payoutSavedMsg = "স্টাফ পেমেন্ট স্টাফ খাতায় সংরক্ষিত হয়েছে"
+    override val autoDeductHint = "স্টাফের বেতন ও সাপ্তা শুধু স্টাফ খাতায় সংরক্ষিত থাকবে — এটি আজকের বিক্রি, খরচ বা হাতে নগদ থেকে কাটা হবে না।"
+    override val staffTabTitle = "স্টাফ ও বেতন ব্যবস্থাপনা"
+    override val addStaffButton = "নতুন স্টাফ"
+    override val editStaffTitle = "স্টাফের তথ্য সম্পাদনা"
+    override val addStaffTitle = "নতুন স্টাফ যোগ করুন"
+    override val staffNameLabel = "স্টাফের নাম"
+    override val staffPhoneLabel = "মোবাইল নম্বর"
+    override val staffRoleLabel = "পদবি / কাজ"
+    override val monthlySalaryLabel = "মাসিক বেতন (৳)"
+    override val totalPayrollLabel = "মোট বেতন"
+    override val totalTakenLabel = "মোট নেওয়া"
+    override val totalRemainingLabel = "মোট বাকি"
+    override val takenSoFarLabel = "সাপ্তা / অগ্রিম নেওয়া"
+    override val remainingPayableLabel = "বাকি পাওনা"
+    override val overdrawnBadge = "অতিরিক্ত নেওয়া"
+    override val settledBadge = "পরিশোধিত"
+    override val noStaffTitle = "কোনো স্টাফ যোগ করা হয়নি"
+    override val noStaffSubtitle = "স্টাফদের সাপ্তা ও বেতন হিসাব করতে \"নতুন স্টাফ\" বাটনে ট্যাপ করুন।"
+    override val staffLedgerTitle = "মাসিক সাপ্তা ও বেতনের খাতা"
+    override val giveShaptaBeton = "+ সাপ্তা / বেতন দিন"
+    override val noPayoutsThisMonth = "এই মাসে এখনো কোনো সাপ্তা বা বেতন নেওয়া হয়নি।"
+    override val staffSavedMsg = "স্টাফের তথ্য সংরক্ষণ করা হয়েছে"
+    override val errorStaffNameSalary = "নাম ও সঠিক মাসিক বেতন লিখুন"
+    override val tapToViewLedger = "বিস্তারিত খাতা দেখতে ট্যাপ করুন"
+    override val historyTabTitle = "আগের হিসাব (আর্কাইভ)"
+    override val monthlySummaryTitle = "মাসিক সারসংক্ষেপ"
+    override val monthlySales = "মোট বিক্রি"
+    override val monthlyExpenses = "মোট খরচ"
+    override val monthlyNetCash = "নিট নগদ"
+    override val pickDateButton = "তারিখ খুঁজুন"
+    override val entriesCountSuffix = "টি এন্ট্রি"
+    override val photosCountSuffix = "টি ছবি"
+    override val noHistoryTitle = "এই মাসে কোনো হিসাব নেই"
+    override val noHistorySubtitle = "অন্য মাস বেছে নিন অথবা আজকের হিসাব যোগ করুন।"
+    override val dailyBreakdownTitle = "দৈনিক বিস্তারিত হিসাব"
+    override val attachPhotoButton = "ছবি যোগ করুন"
+    override val noDataForSelectedDate = "এই তারিখে কোনো লেনদেন বা ছবি পাওয়া যায়নি।"
+    override val settingsTabTitle = "সেটিংস"
+    override val profileSectionTitle = "আপনার প্রোফাইল"
+    override val saveNameButton = "নাম আপডেট করুন"
+    override val nameUpdatedMsg = "আপনার নাম আপডেট হয়েছে"
+    override val languageSectionTitle = "ভাষা নির্বাচন (Language)"
+    override val securitySectionTitle = "দোকানের নিরাপত্তা পাসওয়ার্ড"
+    override val currentPasswordLabel = "বর্তমান পাসওয়ার্ড"
+    override val newPasswordLabel = "নতুন পাসওয়ার্ড"
+    override val confirmNewPasswordLabel = "নতুন পাসওয়ার্ড নিশ্চিত করুন"
+    override val changePasswordButton = "পাসওয়ার্ড পরিবর্তন করুন"
+    override val passwordChangedMsg = "পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে"
+    override val errorCurrentPasswordWrong = "বর্তমান পাসওয়ার্ড সঠিক নয়"
+    override val errorPasswordTooShort = "পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে"
+    override val errorPasswordMismatch = "নতুন পাসওয়ার্ড দুটি মেলেনি"
+    override val cloudSyncTitle = "ক্লাউড সিঙ্ক (Firebase Config)"
+    override val cloudSyncSubtitle = "বিল্ট-ইন Firebase ক্লাউড সিঙ্ক স্বয়ংক্রিয়ভাবে চালু আছে। প্রয়োজন হলে অন্য Firebase Web Config JSON পেস্ট করে পরিবর্তন করতে পারেন।"
+    override val firebaseConfigLabel = "Firebase Web Config JSON"
+    override val firebaseConfigHint = """{"apiKey":"...","projectId":"...","authDomain":"..."}"""
+    override val connectCloudButton = "সংযুক্ত করুন ও সিঙ্ক করুন"
+    override val syncNowButton = "এখনই সিঙ্ক করুন"
+    override val disconnectCloudButton = "সংযোগ বিচ্ছিন্ন করুন"
+    override val cloudConnectedMsg = "ক্লাউড সিঙ্ক চালু হয়েছে"
+    override val cloudDisconnectedMsg = "ক্লাউড সংযোগ বিচ্ছিন্ন করা হয়েছে (লোকাল মোড)"
+    override val cloudInvalidConfigMsg = "সঠিক Firebase Config JSON দিন (apiKey ও projectId প্রয়োজন)"
+    override val syncSuccessMsg = "ক্লাউডের সাথে সফলভাবে সিঙ্ক হয়েছে"
+    override val syncFailedMsg = "সিঙ্ক করা যায়নি — ইন্টারনেট বা Firebase rules পরীক্ষা করুন"
+    override val lastSyncedPrefix = "সর্বশেষ সিঙ্ক:"
+    override val neverSynced = "এখনো সিঙ্ক হয়নি"
+    override val cloudinarySectionTitle = "Cloudinary ছবি আপলোড (ঐচ্ছিক)"
+    override val cloudinaryCloudNameLabel = "Cloud Name"
+    override val cloudinaryPresetLabel = "Unsigned Upload Preset"
+    override val saveCloudinaryButton = "Cloudinary সেভ করুন"
+    override val cloudinarySavedMsg = "Cloudinary সেটিংস সংরক্ষিত হয়েছে"
+    override val cloudinaryHint = "খাতার ছবি Firestore-এর বদলে Cloudinary-তে রাখতে এটি সেট করুন।"
+    override val backupSectionTitle = "ডেটা ব্যাকআপ ও পুনরুদ্ধার"
+    override val exportBackupButton = "ব্যাকআপ এক্সপোর্ট (JSON)"
+    override val importBackupButton = "ব্যাকআপ ইম্পোর্ট"
+    override val exportSuccessMsg = "ব্যাকআপ ফাইল প্রস্তুত হয়েছে"
+    override val importSuccessMsg = "ব্যাকআপ সফলভাবে পুনরুদ্ধার হয়েছে"
+    override val importFailedMsg = "ব্যাকআপ ফাইল পড়া যায়নি"
+    override val lockAppButton = "অ্যাপ লক করুন"
+    override val lockAppSubtitle = "পুনরায় পাসওয়ার্ড দিয়ে প্রবেশ করতে হবে"
+    override val entriesUnit = "টি"
+    // Multi-Item Sale, Return & Exchange
+    override val addAnotherItem = "+ আরেকটি আইটেম"
+    override val addToListButton = "তালিকায় যোগ করুন"
+    override val totalAmountLabel = "মোট টাকার পরিমাণ (৳)"
+    override val selectedItemsLabel = "নির্বাচিত আইটেম"
+    override val itemAddedHint = "আইটেম তালিকায় যোগ হয়েছে"
+    override val returnLabel = "ফেরত"
+    override val returnBadge = "ফেরত"
+    override val refundAmountLabel = "ফেরত দেওয়া টাকা (৳)"
+    override val returnSavedMsg = "মাল ফেরত সংরক্ষণ করা হয়েছে"
+    override val editReturnTitle = "ফেরত এডিট করুন"
+    override val filterReturns = "ফেরত"
+    override val saveAndNextReturnButton = "সেভ + পরের ফেরত"
+    override val exchangeLabel = "পাল্টানো"
+    override val exchangeBadge = "পাল্টানো"
+    override val returnedItemSection = "ফেরত নেওয়া আইটেম"
+    override val newGivenItemSection = "নতুন দেওয়া আইটেম"
+    override val priceDiffLabel = "টাকার পার্থক্য"
+    override val diffCustomerPaid = "কাস্টমার দিল (+৳)"
+    override val diffRefunded = "ফেরত দিলাম (-৳)"
+    override val diffEven = "সমান (৳০)"
+    override val exchangeSavedMsg = "মাল পাল্টানো সংরক্ষণ করা হয়েছে"
+    override val editExchangeTitle = "পাল্টানো এডিট করুন"
+    override val filterExchanges = "পাল্টানো"
+    override val saveAndNextExchangeButton = "সেভ + পরের পাল্টানো"
+    override val errorAddItemRequired = "অন্তত একটি আইটেম যোগ করুন"
+    // Multi-Device User Profiles & Logged-in Devices
+    override val devicesSectionTitle = "ইউজার প্রোফাইল ও লগইন করা ডিভাইস"
+    override val myProfileTitle = "আমার প্রোফাইল"
+    override val thisDeviceBadge = "এই ডিভাইস"
+    override val allDevicesTitle = "লগইন করা সব ডিভাইস"
+    override val changePhotoButton = "ছবি পরিবর্তন"
+    override val chooseFromGallery = "গ্যালারি থেকে নিন"
+    override val takeProfilePhoto = "ক্যামেরা দিয়ে তুলুন"
+    override val editDeviceTitle = "ডিভাইস প্রোফাইল সম্পাদনা"
+    override val deviceLabelInput = "ইউজার / ডিভাইসের নাম"
+    override val removeDeviceButton = "ডিভাইস সরান"
+    override val confirmRemoveDevice = "এই ডিভাইসটি তালিকা থেকে মুছে ফেলতে চান?"
+    override val deviceUpdatedMsg = "ডিভাইস তথ্য আপডেট হয়েছে"
+    override val profilePhotoUpdatedMsg = "প্রোফাইল ছবি আপডেট হয়েছে"
+    override val deviceRemovedMsg = "ডিভাইসটি তালিকা থেকে সরানো হয়েছে"
+    override val noOtherDevices = "এখনো অন্য কোনো ডিভাইস যুক্ত হয়নি"
+    override val deviceOnline = "অনলাইন"
+    override val removePhotoButton = "ছবি সরান"
+}
 
-val EnglishStrings = AppStrings(
-    appName = "Al-Ehasan Bastra Bitan",
-    appSubtitle = "Daily Accounting & Staff Manager",
-    toggleLangLabel = "বাং",
-    statusOnlineSynced = "Online Synced",
-    statusOfflineSaved = "Offline Saved",
-    statusLocalMode = "Local Mode",
-    statusSyncing = "Syncing...",
-    lockWelcomeTitle = "Unlock Shop Ledger",
-    lockSubtitle = "Enter your name and shop password to continue",
-    yourNameLabel = "Your Name",
-    yourNamePlaceholder = "e.g., Owner, Manager, or Staff",
-    shopPasswordLabel = "Shop Password",
-    shopPasswordPlaceholder = "Enter password",
-    showPassword = "Show password",
-    hidePassword = "Hide password",
-    unlockButton = "Unlock App",
-    errorNameRequired = "Please enter your name",
-    errorWrongPassword = "Incorrect password, please try again",
-    lockAutoResetNotice = "The shop password was updated from another device. Please enter the new password.",
-    navToday = "Today",
-    navExpenses = "Expenses",
-    navStaff = "Staff",
-    navHistory = "History",
-    navSettings = "Settings",
-    todaySheetLabel = "Today's Sheet",
-    totalSales = "Today's Sales",
-    totalExpenses = "Today's Expenses",
-    cashInHand = "Cash in Hand",
-    sabekCashLabel = "Sabek Cash",
-    editSabekCashTitle = "Edit Sabek Cash",
-    sabekCashHint = "Previous/opening cash balance (e.g., 500)",
-    carryFromPrevDay = "Carry from Previous Day",
-    prevDayBalanceInfo = "Previous day closing balance",
-    sabekCashSavedMsg = "Sabek Cash updated",
-    addSale = "+ Add Sale",
-    addExpense = "+ Add Expense",
-    khataPhotosTitle = "Daily Khata Photos",
-    khataPhotosSubtitle = "Capture handwritten daily account pages",
-    takePhoto = "Camera",
-    chooseGallery = "Gallery",
-    noPhotosToday = "No khata photos attached for today yet",
-    todayEntriesTitle = "Today's Entries",
-    filterAll = "All",
-    filterSales = "Sales",
-    filterExpenses = "Expenses",
-    noEntriesToday = "No entries recorded today",
-    noEntriesTodayTip = "Tap \"+ Add Sale\" or \"+ Add Expense\" above to start today's sheet.",
-    addedByPrefix = "By:",
-    saleLabel = "Sale",
-    generalExpenseLabel = "General Expense",
-    shaptaLabel = "Shapta",
-    betonLabel = "Beton",
-    amountLabel = "Amount (৳)",
-    noteLabel = "Note / Description",
-    saleNoteHint = "e.g., Saree, Three-piece, Lungi sale",
-    expenseNoteHint = "e.g., Electricity bill, Tea/Snacks, Transport",
-    saveButton = "Save",
-    cancelButton = "Cancel",
-    deleteButton = "Delete",
-    editButton = "Edit",
-    confirmDeleteTitle = "Confirm Delete",
-    confirmDeleteEntry = "Are you sure you want to delete this entry?",
-    confirmDeleteStaff = "Remove this staff member? Previous expense entries will remain intact.",
-    confirmDeletePhoto = "Delete this khata photo?",
-    errorInvalidAmount = "Please enter a valid amount",
-    selectItemLabel = "Select Item",
-    itemThreePiece = "3 Piece Dress",
-    itemLungi = "Lungi",
-    itemChador = "Chador",
-    itemGojKapor = "Goj Kapor",
-    itemOther = "Other",
-    selectQuantityLabel = "Select Quantity",
-    pcsUnit = "pcs",
-    gojUnit = "Goj",
-    customChipLabel = "Custom",
-    customPiecesLabel = "Enter pieces",
-    gojInputLabel = "How many Goj? (e.g., 1.5, 2.5)",
-    noteOptionalLabel = "Note (Optional)",
-    saleExtraNoteHint = "Extra detail (color, customer, etc.)",
-    errorInvalidPieces = "Please enter a valid piece count",
-    errorInvalidGoj = "Please enter a valid Goj measurement (e.g., 1.5)",
-    saveAndNextButton = "Save & Next",
-    saveAndNextExpenseButton = "Save & Next",
-    savedInlineBadge = "✓ Saved",
-    saleDateLabel = "Sale Date",
-    expenseDateLabel = "Expense Date",
-    editSaleTitle = "Edit Sale",
-    editExpenseTitle = "Edit Expense",
-    updateButton = "Update",
-    entryUpdatedMsg = "Entry updated",
-    backToToday = "Back to Today",
-    selectedDaySheetLabel = "Selected Date",
-    partyCategoryLabel = "Party",
-    somitiCategoryLabel = "Somiti",
-    catElectricity = "Electricity",
-    catTeaSnacks = "Tea & Snacks",
-    catTransport = "Transport",
-    catCarryBags = "Carry Bags",
-    selectCategoryLabel = "Select Category",
-    selectPartyLabel = "Select Party Name",
-    addPartyButton = "+ Add Party",
-    newPartyNameHint = "e.g., Rahman Textile, Madina Bostraloy",
-    noPartiesSavedHint = "No party names saved yet — tap \"+ Add Party\"",
-    partySavedMsg = "Party name saved",
-    partyDeletedMsg = "Party name removed",
-    confirmDeleteParty = "Remove this saved party name from the list?",
-    expenseExtraNoteHint = "Extra detail or note",
-    dailySoldSummaryTitle = "Daily Sold Summary",
-    shortThreePiece = "3 Piece",
-    shortLungi = "Lungi",
-    shortChador = "Chador",
-    shortGoj = "Goj",
-    historySearchHint = "Search party, item, or note...",
-    allPartiesFilter = "All Parties",
-    filterParty = "Party",
-    filterSomiti = "Somiti",
-    scopeThisMonth = "This Month",
-    scopeAllTime = "All Time",
-    filteredTotalLabel = "Filtered Total",
-    noFilterMatches = "No matching entries found for this filter",
-    todayStaffPayoutsTitle = "Today's Staff Payouts (Separate)",
-    noStaffPayoutsToday = "No staff salary or shapta recorded today",
-    photoViewerTitle = "Khata Photo",
-    closeLabel = "Close",
-    shareLabel = "Share",
-    zoomTip = "Pinch or double-tap to zoom",
-    photoSavedMsg = "Khata photo saved",
-    photoUploadingCloud = "Uploading to cloud...",
-    photoErrorMsg = "Could not save photo",
-    expensesTabTitle = "Expenses & Staff Payouts",
-    tabGeneralExpense = "General Expense",
-    tabStaffPayout = "Staff Payout",
-    selectStaffLabel = "Select Staff Member",
-    noStaffYetWarning = "Add at least one staff member in the Staff tab first.",
-    payoutTypeLabel = "Payout Type",
-    shaptaFull = "Shapta (Weekly Advance)",
-    betonFull = "Beton (Monthly Salary)",
-    staffBalancePreview = "Current month remaining balance:",
-    quickNotesGeneral = listOf("Electricity", "Tea & Snacks", "Transport", "Party", "Somiti", "Carry Bags"),
-    recordExpenseButton = "Save Expense",
-    recordPayoutButton = "Save Staff Payout",
-    todayExpenseListTitle = "Today's Expenses",
-    noExpensesToday = "No expenses recorded today",
-    expenseSavedMsg = "Expense saved",
-    saleSavedMsg = "Sale recorded",
-    payoutSavedMsg = "Staff payout saved in Staff ledger only",
-    autoDeductHint = "Staff salary and shapta are tracked only in the Staff section — they are NOT subtracted from Today's Sales, Expenses, or Cash in Hand.",
-    staffTabTitle = "Staff Salary & Shapta",
-    addStaffButton = "Add Staff",
-    editStaffTitle = "Edit Staff Member",
-    addStaffTitle = "Add Staff Member",
-    staffNameLabel = "Staff Name",
-    staffPhoneLabel = "Phone Number",
-    staffRoleLabel = "Role / Designation",
-    monthlySalaryLabel = "Fixed Monthly Salary (৳)",
-    totalPayrollLabel = "Total Payroll",
-    totalTakenLabel = "Total Taken",
-    totalRemainingLabel = "Total Remaining",
-    takenSoFarLabel = "Taken So Far",
-    remainingPayableLabel = "Remaining Payable",
-    overdrawnBadge = "Overdrawn",
-    settledBadge = "Settled",
-    noStaffTitle = "No staff added yet",
-    noStaffSubtitle = "Tap \"Add Staff\" to track monthly salaries, shapta advances, and payouts.",
-    staffLedgerTitle = "Monthly Shapta & Beton Ledger",
-    giveShaptaBeton = "+ Give Shapta / Beton",
-    noPayoutsThisMonth = "No shapta or beton payouts recorded for this month.",
-    staffSavedMsg = "Staff member saved",
-    errorStaffNameSalary = "Enter a valid name and monthly salary",
-    tapToViewLedger = "Tap to view full monthly ledger",
-    historyTabTitle = "History & Archive",
-    monthlySummaryTitle = "Monthly Summary",
-    monthlySales = "Total Sales",
-    monthlyExpenses = "Total Expenses",
-    monthlyNetCash = "Net Cash",
-    pickDateButton = "Pick Date",
-    entriesCountSuffix = "entries",
-    photosCountSuffix = "photos",
-    noHistoryTitle = "No records for this month",
-    noHistorySubtitle = "Switch months or start adding entries in Today's Sheet.",
-    dailyBreakdownTitle = "Daily Breakdown",
-    attachPhotoButton = "Attach Photo",
-    noDataForSelectedDate = "No entries or photos found for this date.",
-    settingsTabTitle = "Settings",
-    profileSectionTitle = "Your Profile",
-    saveNameButton = "Update Name",
-    nameUpdatedMsg = "Your name has been updated",
-    languageSectionTitle = "Language (ভাষা)",
-    securitySectionTitle = "Shop Security Password",
-    currentPasswordLabel = "Current Password",
-    newPasswordLabel = "New Password",
-    confirmNewPasswordLabel = "Confirm New Password",
-    changePasswordButton = "Change Password",
-    passwordChangedMsg = "Shop password updated successfully",
-    errorCurrentPasswordWrong = "Current password is incorrect",
-    errorPasswordTooShort = "Password must be at least 4 characters",
-    errorPasswordMismatch = "New passwords do not match",
-    cloudSyncTitle = "Cloud Sync (Firebase Config)",
-    cloudSyncSubtitle = "Built-in Firebase Cloud Sync is active automatically. You can optionally paste a different Firebase Web Config JSON below.",
-    firebaseConfigLabel = "Firebase Web Config JSON",
-    firebaseConfigHint = """{"apiKey":"...","projectId":"...","authDomain":"..."}""",
-    connectCloudButton = "Connect & Sync",
-    syncNowButton = "Sync Now",
-    disconnectCloudButton = "Disconnect",
-    cloudConnectedMsg = "Cloud sync enabled",
-    cloudDisconnectedMsg = "Disconnected from cloud (Local Mode)",
-    cloudInvalidConfigMsg = "Enter valid Firebase Config JSON (apiKey and projectId required)",
-    syncSuccessMsg = "Synced with cloud successfully",
-    syncFailedMsg = "Sync failed — check internet or Firestore rules",
-    lastSyncedPrefix = "Last synced:",
-    neverSynced = "Not synced yet",
-    cloudinarySectionTitle = "Cloudinary Photo Upload (Optional)",
-    cloudinaryCloudNameLabel = "Cloud Name",
-    cloudinaryPresetLabel = "Unsigned Upload Preset",
-    saveCloudinaryButton = "Save Cloudinary Settings",
-    cloudinarySavedMsg = "Cloudinary settings saved",
-    cloudinaryHint = "Optional: upload compressed khata photos to Cloudinary instead of storing base64 in Firestore.",
-    backupSectionTitle = "Backup & Restore",
-    exportBackupButton = "Export Backup (JSON)",
-    importBackupButton = "Import Backup",
-    exportSuccessMsg = "Backup file ready to share/save",
-    importSuccessMsg = "Backup restored successfully",
-    importFailedMsg = "Could not parse backup file",
-    lockAppButton = "Lock App",
-    lockAppSubtitle = "Require password on next visit",
-    entriesUnit = "",
-)
+object EnglishStrings : AppStrings {
+    override val appName = "Al-Ehasan Bastra Bitan"
+    override val appSubtitle = "Daily Accounting & Staff Manager"
+    override val toggleLangLabel = "বাং"
+    override val statusOnlineSynced = "Online Synced"
+    override val statusOfflineSaved = "Offline Saved"
+    override val statusLocalMode = "Local Mode"
+    override val statusSyncing = "Syncing..."
+    override val lockWelcomeTitle = "Unlock Shop Ledger"
+    override val lockSubtitle = "Enter your name and shop password to continue"
+    override val yourNameLabel = "Your Name"
+    override val yourNamePlaceholder = "e.g., Owner, Manager, or Staff"
+    override val shopPasswordLabel = "Shop Password"
+    override val shopPasswordPlaceholder = "Enter password"
+    override val showPassword = "Show password"
+    override val hidePassword = "Hide password"
+    override val unlockButton = "Unlock App"
+    override val errorNameRequired = "Please enter your name"
+    override val errorWrongPassword = "Incorrect password, please try again"
+    override val lockAutoResetNotice = "The shop password was updated from another device. Please enter the new password."
+    override val navToday = "Today"
+    override val navExpenses = "Expenses"
+    override val navStaff = "Staff"
+    override val navHistory = "History"
+    override val navSettings = "Settings"
+    override val todaySheetLabel = "Today's Sheet"
+    override val totalSales = "Today's Sales"
+    override val totalExpenses = "Today's Expenses"
+    override val cashInHand = "Cash in Hand"
+    override val sabekCashLabel = "Sabek Cash"
+    override val editSabekCashTitle = "Edit Sabek Cash"
+    override val sabekCashHint = "Previous/opening cash balance (e.g., 500)"
+    override val carryFromPrevDay = "Carry from Previous Day"
+    override val prevDayBalanceInfo = "Previous day closing balance"
+    override val sabekCashSavedMsg = "Sabek Cash updated"
+    override val addSale = "+ Add Sale"
+    override val addExpense = "+ Add Expense"
+    override val khataPhotosTitle = "Daily Khata Photos"
+    override val khataPhotosSubtitle = "Capture handwritten daily account pages"
+    override val takePhoto = "Camera"
+    override val chooseGallery = "Gallery"
+    override val noPhotosToday = "No khata photos attached for today yet"
+    override val todayEntriesTitle = "Today's Entries"
+    override val filterAll = "All"
+    override val filterSales = "Sales"
+    override val filterExpenses = "Expenses"
+    override val noEntriesToday = "No entries recorded today"
+    override val noEntriesTodayTip = "Tap \"+ Add Sale\" or \"+ Add Expense\" above to start today's sheet."
+    override val addedByPrefix = "By:"
+    override val saleLabel = "Sale"
+    override val generalExpenseLabel = "General Expense"
+    override val shaptaLabel = "Shapta"
+    override val betonLabel = "Beton"
+    override val amountLabel = "Amount (৳)"
+    override val noteLabel = "Note / Description"
+    override val saleNoteHint = "e.g., Saree, Three-piece, Lungi sale"
+    override val expenseNoteHint = "e.g., Electricity bill, Tea/Snacks, Transport"
+    override val saveButton = "Save"
+    override val cancelButton = "Cancel"
+    override val deleteButton = "Delete"
+    override val editButton = "Edit"
+    override val confirmDeleteTitle = "Confirm Delete"
+    override val confirmDeleteEntry = "Are you sure you want to delete this entry?"
+    override val confirmDeleteStaff = "Remove this staff member? Previous expense entries will remain intact."
+    override val confirmDeletePhoto = "Delete this khata photo?"
+    override val errorInvalidAmount = "Please enter a valid amount"
+    override val selectItemLabel = "Select Item"
+    override val itemThreePiece = "3 Piece Dress"
+    override val itemLungi = "Lungi"
+    override val itemChador = "Chador"
+    override val itemGojKapor = "Goj Kapor"
+    override val itemOther = "Other"
+    override val selectQuantityLabel = "Select Quantity"
+    override val pcsUnit = "pcs"
+    override val gojUnit = "Goj"
+    override val customChipLabel = "Custom"
+    override val customPiecesLabel = "Enter pieces"
+    override val gojInputLabel = "How many Goj? (e.g., 1.5, 2.5)"
+    override val noteOptionalLabel = "Note (Optional)"
+    override val saleExtraNoteHint = "Extra detail (color, customer, etc.)"
+    override val errorInvalidPieces = "Please enter a valid piece count"
+    override val errorInvalidGoj = "Please enter a valid Goj measurement (e.g., 1.5)"
+    override val saveAndNextButton = "Save & Next"
+    override val saveAndNextExpenseButton = "Save & Next"
+    override val savedInlineBadge = "✓ Saved"
+    override val saleDateLabel = "Sale Date"
+    override val expenseDateLabel = "Expense Date"
+    override val editSaleTitle = "Edit Sale"
+    override val editExpenseTitle = "Edit Expense"
+    override val updateButton = "Update"
+    override val entryUpdatedMsg = "Entry updated"
+    override val backToToday = "Back to Today"
+    override val selectedDaySheetLabel = "Selected Date"
+    override val partyCategoryLabel = "Party"
+    override val somitiCategoryLabel = "Somiti"
+    override val catElectricity = "Electricity"
+    override val catTeaSnacks = "Tea & Snacks"
+    override val catTransport = "Transport"
+    override val catCarryBags = "Carry Bags"
+    override val selectCategoryLabel = "Select Category"
+    override val selectPartyLabel = "Select Party Name"
+    override val addPartyButton = "+ Add Party"
+    override val newPartyNameHint = "e.g., Rahman Textile, Madina Bostraloy"
+    override val noPartiesSavedHint = "No party names saved yet — tap \"+ Add Party\""
+    override val partySavedMsg = "Party name saved"
+    override val partyDeletedMsg = "Party name removed"
+    override val confirmDeleteParty = "Remove this saved party name from the list?"
+    override val expenseExtraNoteHint = "Extra detail or note"
+    override val dailySoldSummaryTitle = "Daily Sold Summary"
+    override val shortThreePiece = "3 Piece"
+    override val shortLungi = "Lungi"
+    override val shortChador = "Chador"
+    override val shortGoj = "Goj"
+    override val historySearchHint = "Search party, item, or note..."
+    override val allPartiesFilter = "All Parties"
+    override val filterParty = "Party"
+    override val filterSomiti = "Somiti"
+    override val scopeThisMonth = "This Month"
+    override val scopeAllTime = "All Time"
+    override val filteredTotalLabel = "Filtered Total"
+    override val noFilterMatches = "No matching entries found for this filter"
+    override val todayStaffPayoutsTitle = "Today's Staff Payouts (Separate)"
+    override val noStaffPayoutsToday = "No staff salary or shapta recorded today"
+    override val photoViewerTitle = "Khata Photo"
+    override val closeLabel = "Close"
+    override val shareLabel = "Share"
+    override val zoomTip = "Pinch or double-tap to zoom"
+    override val photoSavedMsg = "Khata photo saved"
+    override val photoUploadingCloud = "Uploading to cloud..."
+    override val photoErrorMsg = "Could not save photo"
+    override val expensesTabTitle = "Expenses & Staff Payouts"
+    override val tabGeneralExpense = "General Expense"
+    override val tabStaffPayout = "Staff Payout"
+    override val selectStaffLabel = "Select Staff Member"
+    override val noStaffYetWarning = "Add at least one staff member in the Staff tab first."
+    override val payoutTypeLabel = "Payout Type"
+    override val shaptaFull = "Shapta (Weekly Advance)"
+    override val betonFull = "Beton (Monthly Salary)"
+    override val staffBalancePreview = "Current month remaining balance:"
+    override val quickNotesGeneral = listOf("Electricity", "Tea & Snacks", "Transport", "Party", "Somiti", "Carry Bags")
+    override val recordExpenseButton = "Save Expense"
+    override val recordPayoutButton = "Save Staff Payout"
+    override val todayExpenseListTitle = "Today's Expenses"
+    override val noExpensesToday = "No expenses recorded today"
+    override val expenseSavedMsg = "Expense saved"
+    override val saleSavedMsg = "Sale recorded"
+    override val payoutSavedMsg = "Staff payout saved in Staff ledger only"
+    override val autoDeductHint = "Staff salary and shapta are tracked only in the Staff section — they are NOT subtracted from Today's Sales, Expenses, or Cash in Hand."
+    override val staffTabTitle = "Staff Salary & Shapta"
+    override val addStaffButton = "Add Staff"
+    override val editStaffTitle = "Edit Staff Member"
+    override val addStaffTitle = "Add Staff Member"
+    override val staffNameLabel = "Staff Name"
+    override val staffPhoneLabel = "Phone Number"
+    override val staffRoleLabel = "Role / Designation"
+    override val monthlySalaryLabel = "Fixed Monthly Salary (৳)"
+    override val totalPayrollLabel = "Total Payroll"
+    override val totalTakenLabel = "Total Taken"
+    override val totalRemainingLabel = "Total Remaining"
+    override val takenSoFarLabel = "Taken So Far"
+    override val remainingPayableLabel = "Remaining Payable"
+    override val overdrawnBadge = "Overdrawn"
+    override val settledBadge = "Settled"
+    override val noStaffTitle = "No staff added yet"
+    override val noStaffSubtitle = "Tap \"Add Staff\" to track monthly salaries, shapta advances, and payouts."
+    override val staffLedgerTitle = "Monthly Shapta & Beton Ledger"
+    override val giveShaptaBeton = "+ Give Shapta / Beton"
+    override val noPayoutsThisMonth = "No shapta or beton payouts recorded for this month."
+    override val staffSavedMsg = "Staff member saved"
+    override val errorStaffNameSalary = "Enter a valid name and monthly salary"
+    override val tapToViewLedger = "Tap to view full monthly ledger"
+    override val historyTabTitle = "History & Archive"
+    override val monthlySummaryTitle = "Monthly Summary"
+    override val monthlySales = "Total Sales"
+    override val monthlyExpenses = "Total Expenses"
+    override val monthlyNetCash = "Net Cash"
+    override val pickDateButton = "Pick Date"
+    override val entriesCountSuffix = "entries"
+    override val photosCountSuffix = "photos"
+    override val noHistoryTitle = "No records for this month"
+    override val noHistorySubtitle = "Switch months or start adding entries in Today's Sheet."
+    override val dailyBreakdownTitle = "Daily Breakdown"
+    override val attachPhotoButton = "Attach Photo"
+    override val noDataForSelectedDate = "No entries or photos found for this date."
+    override val settingsTabTitle = "Settings"
+    override val profileSectionTitle = "Your Profile"
+    override val saveNameButton = "Update Name"
+    override val nameUpdatedMsg = "Your name has been updated"
+    override val languageSectionTitle = "Language (ভাষা)"
+    override val securitySectionTitle = "Shop Security Password"
+    override val currentPasswordLabel = "Current Password"
+    override val newPasswordLabel = "New Password"
+    override val confirmNewPasswordLabel = "Confirm New Password"
+    override val changePasswordButton = "Change Password"
+    override val passwordChangedMsg = "Shop password updated successfully"
+    override val errorCurrentPasswordWrong = "Current password is incorrect"
+    override val errorPasswordTooShort = "Password must be at least 4 characters"
+    override val errorPasswordMismatch = "New passwords do not match"
+    override val cloudSyncTitle = "Cloud Sync (Firebase Config)"
+    override val cloudSyncSubtitle = "Built-in Firebase Cloud Sync is active automatically. You can optionally paste a different Firebase Web Config JSON below."
+    override val firebaseConfigLabel = "Firebase Web Config JSON"
+    override val firebaseConfigHint = """{"apiKey":"...","projectId":"...","authDomain":"..."}"""
+    override val connectCloudButton = "Connect & Sync"
+    override val syncNowButton = "Sync Now"
+    override val disconnectCloudButton = "Disconnect"
+    override val cloudConnectedMsg = "Cloud sync enabled"
+    override val cloudDisconnectedMsg = "Disconnected from cloud (Local Mode)"
+    override val cloudInvalidConfigMsg = "Enter valid Firebase Config JSON (apiKey and projectId required)"
+    override val syncSuccessMsg = "Synced with cloud successfully"
+    override val syncFailedMsg = "Sync failed — check internet or Firestore rules"
+    override val lastSyncedPrefix = "Last synced:"
+    override val neverSynced = "Not synced yet"
+    override val cloudinarySectionTitle = "Cloudinary Photo Upload (Optional)"
+    override val cloudinaryCloudNameLabel = "Cloud Name"
+    override val cloudinaryPresetLabel = "Unsigned Upload Preset"
+    override val saveCloudinaryButton = "Save Cloudinary Settings"
+    override val cloudinarySavedMsg = "Cloudinary settings saved"
+    override val cloudinaryHint = "Optional: upload compressed khata photos to Cloudinary instead of storing base64 in Firestore."
+    override val backupSectionTitle = "Backup & Restore"
+    override val exportBackupButton = "Export Backup (JSON)"
+    override val importBackupButton = "Import Backup"
+    override val exportSuccessMsg = "Backup file ready to share/save"
+    override val importSuccessMsg = "Backup restored successfully"
+    override val importFailedMsg = "Could not parse backup file"
+    override val lockAppButton = "Lock App"
+    override val lockAppSubtitle = "Require password on next visit"
+    override val entriesUnit = ""
+    // Multi-Item Sale, Return & Exchange
+    override val addAnotherItem = "+ Add Another Item"
+    override val addToListButton = "Add to List"
+    override val totalAmountLabel = "Total Amount (৳)"
+    override val selectedItemsLabel = "Selected Items"
+    override val itemAddedHint = "Item added to list"
+    override val returnLabel = "Return"
+    override val returnBadge = "Return"
+    override val refundAmountLabel = "Refund Amount (৳)"
+    override val returnSavedMsg = "Return entry saved"
+    override val editReturnTitle = "Edit Return"
+    override val filterReturns = "Returns"
+    override val saveAndNextReturnButton = "Save & Next"
+    override val exchangeLabel = "Exchange"
+    override val exchangeBadge = "Exchange"
+    override val returnedItemSection = "Returned Item(s)"
+    override val newGivenItemSection = "New Given Item(s)"
+    override val priceDiffLabel = "Price Difference"
+    override val diffCustomerPaid = "Customer Paid (+৳)"
+    override val diffRefunded = "Refunded (-৳)"
+    override val diffEven = "Even (৳0)"
+    override val exchangeSavedMsg = "Exchange entry saved"
+    override val editExchangeTitle = "Edit Exchange"
+    override val filterExchanges = "Exchanges"
+    override val saveAndNextExchangeButton = "Save & Next"
+    override val errorAddItemRequired = "Add at least one item"
+    // Multi-Device User Profiles & Logged-in Devices
+    override val devicesSectionTitle = "User Profile & Logged-in Devices"
+    override val myProfileTitle = "My Profile"
+    override val thisDeviceBadge = "This Device"
+    override val allDevicesTitle = "All Logged-in Devices"
+    override val changePhotoButton = "Change Photo"
+    override val chooseFromGallery = "Choose from Gallery"
+    override val takeProfilePhoto = "Take Photo"
+    override val editDeviceTitle = "Edit Device Profile"
+    override val deviceLabelInput = "User / Device Name"
+    override val removeDeviceButton = "Remove Device"
+    override val confirmRemoveDevice = "Remove this device from the synced device list?"
+    override val deviceUpdatedMsg = "Device profile updated"
+    override val profilePhotoUpdatedMsg = "Profile photo updated"
+    override val deviceRemovedMsg = "Device removed from list"
+    override val noOtherDevices = "No other devices connected yet"
+    override val deviceOnline = "Online"
+    override val removePhotoButton = "Remove Photo"
+}
 
 fun stringsFor(lang: AppLanguage): AppStrings = if (lang == AppLanguage.BN) BengaliStrings else EnglishStrings

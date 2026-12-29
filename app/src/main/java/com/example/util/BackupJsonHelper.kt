@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.data.DailyCashEntity
 import com.example.data.KhataPhotoEntity
 import com.example.data.PartyEntity
+import com.example.data.ShopDeviceEntity
 import com.example.data.StaffEntity
 import com.example.data.TransactionEntity
 import org.json.JSONArray
@@ -16,6 +17,7 @@ data class ParsedBackup(
     val photos: List<KhataPhotoEntity>,
     val dailyCash: List<DailyCashEntity> = emptyList(),
     val parties: List<PartyEntity> = emptyList(),
+    val devices: List<ShopDeviceEntity> = emptyList(),
 )
 
 object BackupJsonHelper {
@@ -25,10 +27,11 @@ object BackupJsonHelper {
         photos: List<KhataPhotoEntity>,
         dailyCash: List<DailyCashEntity> = emptyList(),
         parties: List<PartyEntity> = emptyList(),
+        devices: List<ShopDeviceEntity> = emptyList(),
     ): String {
         val root = JSONObject()
         root.put("app", "Al-Ehasan Bastra Bitan")
-        root.put("version", 3)
+        root.put("version", 4)
         root.put("exportedAt", System.currentTimeMillis())
 
         val staffArr = JSONArray()
@@ -63,6 +66,8 @@ object BackupJsonHelper {
                     .put("timestamp", t.timestamp)
                     .put("updatedAt", t.updatedAt)
                     .put("isDeleted", t.isDeleted)
+                    .put("itemsJson", t.itemsJson ?: "")
+                    .put("addedByDeviceId", t.addedByDeviceId ?: "")
             )
         }
         root.put("transactions", txArr)
@@ -112,6 +117,22 @@ object BackupJsonHelper {
         }
         root.put("parties", partyArr)
 
+        val deviceArr = JSONArray()
+        devices.forEach { d ->
+            deviceArr.put(
+                JSONObject()
+                    .put("deviceId", d.deviceId)
+                    .put("userName", d.userName)
+                    .put("deviceModel", d.deviceModel)
+                    .put("photoBase64", d.photoBase64 ?: "")
+                    .put("lastActiveAt", d.lastActiveAt)
+                    .put("isActive", d.isActive)
+                    .put("updatedAt", d.updatedAt)
+                    .put("isDeleted", d.isDeleted)
+            )
+        }
+        root.put("shopDevices", deviceArr)
+
         return root.toString(2)
     }
 
@@ -154,6 +175,8 @@ object BackupJsonHelper {
                     timestamp = o.optLong("timestamp", System.currentTimeMillis()),
                     updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
                     isDeleted = o.optBoolean("isDeleted", false),
+                    itemsJson = o.optString("itemsJson").takeIf { it.isNotBlank() },
+                    addedByDeviceId = o.optString("addedByDeviceId").takeIf { it.isNotBlank() },
                 )
             )
         }
@@ -220,7 +243,28 @@ object BackupJsonHelper {
             }
         }
 
-        return ParsedBackup(staffList, txList, photoList, cashList, partyList)
+        val deviceList = mutableListOf<ShopDeviceEntity>()
+        val deviceArr = root.optJSONArray("shopDevices") ?: JSONArray()
+        for (i in 0 until deviceArr.length()) {
+            val o = deviceArr.getJSONObject(i)
+            val devId = o.optString("deviceId")
+            if (devId.isNotBlank()) {
+                deviceList.add(
+                    ShopDeviceEntity(
+                        deviceId = devId,
+                        userName = o.optString("userName"),
+                        deviceModel = o.optString("deviceModel"),
+                        photoBase64 = o.optString("photoBase64").takeIf { it.isNotBlank() },
+                        lastActiveAt = o.optLong("lastActiveAt", System.currentTimeMillis()),
+                        isActive = o.optBoolean("isActive", true),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                        isDeleted = o.optBoolean("isDeleted", false),
+                    )
+                )
+            }
+        }
+
+        return ParsedBackup(staffList, txList, photoList, cashList, partyList, deviceList)
     }
 
     fun writeExportFile(context: Context, json: String): File {

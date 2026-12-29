@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -13,6 +14,7 @@ import com.example.util.FormatUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
+import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "shop_settings")
 
@@ -72,6 +74,7 @@ data class ShopPrefsState(
     val cloudinaryUploadPreset: String = "",
     val lastSyncTimestamp: Long = 0L,
     val lockedByRemoteChange: Boolean = false,
+    val deviceId: String = "",
 ) {
     val firebaseConfig: FirebaseWebConfig?
         get() = if (cloudSyncDisabled) null else FirebaseWebConfig.parseJson(firebaseConfigJson)
@@ -106,6 +109,20 @@ class ShopPreferences(private val context: Context) {
         private val KEY_CLOUDINARY_PRESET = stringPreferencesKey("cloudinary_upload_preset")
         private val KEY_LAST_SYNC = longPreferencesKey("last_sync_ts")
         private val KEY_LOCKED_REMOTE = booleanPreferencesKey("locked_by_remote_change")
+        private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+
+        fun getDeviceModelName(): String {
+            val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+            val model = Build.MODEL.orEmpty().trim()
+            if (manufacturer.isEmpty() && model.isEmpty()) return "Android Device"
+            if (manufacturer.isEmpty()) return model
+            val prettyMfg = manufacturer.replaceFirstChar { it.uppercaseChar() }
+            return if (model.lowercase().startsWith(manufacturer.lowercase())) {
+                model.replaceFirstChar { it.uppercaseChar() }
+            } else {
+                "$prettyMfg $model"
+            }
+        }
     }
 
     val state: Flow<ShopPrefsState> = context.dataStore.data.map { prefs ->
@@ -123,7 +140,23 @@ class ShopPreferences(private val context: Context) {
             cloudinaryUploadPreset = prefs[KEY_CLOUDINARY_PRESET] ?: "",
             lastSyncTimestamp = prefs[KEY_LAST_SYNC] ?: 0L,
             lockedByRemoteChange = prefs[KEY_LOCKED_REMOTE] ?: false,
+            deviceId = prefs[KEY_DEVICE_ID] ?: "",
         )
+    }
+
+    suspend fun getOrCreateDeviceId(): String {
+        var resolved = ""
+        context.dataStore.edit { prefs ->
+            val existing = prefs[KEY_DEVICE_ID].orEmpty()
+            if (existing.isNotBlank()) {
+                resolved = existing
+            } else {
+                val created = UUID.randomUUID().toString()
+                prefs[KEY_DEVICE_ID] = created
+                resolved = created
+            }
+        }
+        return resolved
     }
 
     suspend fun setLanguage(language: AppLanguage) {

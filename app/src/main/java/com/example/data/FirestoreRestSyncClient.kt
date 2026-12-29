@@ -22,6 +22,7 @@ data class CloudSyncResult(
     val mergedPhotos: List<KhataPhotoEntity> = emptyList(),
     val mergedDailyCash: List<DailyCashEntity> = emptyList(),
     val mergedParties: List<PartyEntity> = emptyList(),
+    val mergedDevices: List<ShopDeviceEntity> = emptyList(),
     val errorMessage: String? = null,
 )
 
@@ -98,6 +99,7 @@ class FirestoreRestSyncClient(private val context: Context) {
         localPhotos: List<KhataPhotoEntity>,
         localDailyCash: List<DailyCashEntity>,
         localParties: List<PartyEntity>,
+        localDevices: List<ShopDeviceEntity>,
     ): CloudSyncResult = withContext(Dispatchers.IO) {
         try {
             // 1. Check remote password config at shop_config/security (cross-device auto-lock)
@@ -178,6 +180,8 @@ class FirestoreRestSyncClient(private val context: Context) {
                     timestamp = f.optLongVal("timestamp"),
                     updatedAt = f.optLongVal("updatedAt"),
                     isDeleted = f.optBoolVal("isDeleted"),
+                    itemsJson = f.optStringVal("itemsJson")?.takeIf { it.isNotEmpty() },
+                    addedByDeviceId = f.optStringVal("addedByDeviceId")?.takeIf { it.isNotEmpty() },
                 )
             }.toMap()
 
@@ -312,6 +316,40 @@ class FirestoreRestSyncClient(private val context: Context) {
                 }
             }
 
+            // 7. Sync Logged-in Shop Devices (shop_devices/{deviceId})
+            val remoteDeviceDocs = listCollection(config, "shop_devices")
+            val remoteDeviceMap = remoteDeviceDocs.mapNotNull { doc ->
+                val id = docIdFromName(doc.optString("name"))
+                val f = doc.optJSONObject("fields") ?: return@mapNotNull null
+                val devId = f.optStringVal("deviceId")?.takeIf { it.isNotBlank() } ?: id
+                devId to ShopDeviceEntity(
+                    deviceId = devId,
+                    userName = f.optStringVal("userName").orEmpty(),
+                    deviceModel = f.optStringVal("deviceModel").orEmpty(),
+                    photoBase64 = f.optStringVal("photoBase64")?.takeIf { it.isNotEmpty() },
+                    lastActiveAt = f.optLongVal("lastActiveAt"),
+                    isActive = if (f.has("isActive")) f.optBoolVal("isActive") else true,
+                    updatedAt = f.optLongVal("updatedAt"),
+                    isDeleted = f.optBoolVal("isDeleted"),
+                )
+            }.toMap()
+
+            val devicesToUpsertLocal = mutableListOf<ShopDeviceEntity>()
+            val localDeviceMap = localDevices.associateBy { it.deviceId }
+            for (local in localDevices) {
+                val remote = remoteDeviceMap[local.deviceId]
+                if (remote == null || local.updatedAt > remote.updatedAt) {
+                    patchDocument(config, "shop_devices/${local.deviceId}", deviceToFields(local))
+                } else if (remote.updatedAt > local.updatedAt) {
+                    devicesToUpsertLocal.add(remote)
+                }
+            }
+            for ((id, remote) in remoteDeviceMap) {
+                if (id !in localDeviceMap) {
+                    devicesToUpsertLocal.add(remote)
+                }
+            }
+
             CloudSyncResult(
                 success = true,
                 remotePasswordHash = remoteHash,
@@ -321,6 +359,7 @@ class FirestoreRestSyncClient(private val context: Context) {
                 mergedPhotos = photosToUpsertLocal,
                 mergedDailyCash = cashToUpsertLocal,
                 mergedParties = partiesToUpsertLocal,
+                mergedDevices = devicesToUpsertLocal,
             )
         } catch (e: Exception) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
@@ -389,18 +428,21 @@ class FirestoreRestSyncClient(private val context: Context) {
         .put("updatedAt", intField(s.updatedAt))
         .put("isDeleted", boolField(s.isDeleted))
 
-    private fun txToFields(t: TransactionEntity) = JSONObject()
-        .put("date", strField(t.date))
-        .put("monthKey", strField(t.monthKey))
-        .put("type", strField(t.type))
-        .put("amount", doubleField(t.amount))
-        .put("note", strField(t.note))
-        .put("staffSyncId", strField(t.staffSyncId.orEmpty()))
-        .put("staffName", strField(t.staffName.orEmpty()))
-        .put("addedBy", strField(t.addedBy))
-        .put("timestamp", intField(t.timestamp))
-        .put("updatedAt", intField(t.updatedAt))
-        .put("isDeleted", boolField(t.isDeleted))
+    private fun txToFields(t: TransactionEntity) = JSONObject().apply {
+        put("date", strField(t.date))
+        put("monthKey", strField(t.monthKey))
+        put("type", strField(t.type))
+        put("amount", doubleField(t.amount))
+        put("note", strField(t.note))
+        put("staffSyncId", strField(t.staffSyncId.orEmpty()))
+        put("staffName", strField(t.staffName.orEmpty()))
+        put("addedBy", strField(t.addedBy))
+        put("timestamp", intField(t.timestamp))
+        put("updatedAt", intField(t.updatedAt))
+        put("isDeleted", boolField(t.isDeleted))
+        put("itemsJson", strField(t.itemsJson.orEmpty()))
+        put("addedByDeviceId", strField(t.addedByDeviceId.orEmpty()))
+    }
 
     private fun photoToFields(p: KhataPhotoEntity, base64: String?) = JSONObject().apply {
         put("date", strField(p.date))
@@ -427,6 +469,16 @@ class FirestoreRestSyncClient(private val context: Context) {
         .put("createdAt", intField(p.createdAt))
         .put("updatedAt", intField(p.updatedAt))
         .put("isDeleted", boolField(p.isDeleted))
+
+    private fun deviceToFields(d: ShopDeviceEntity) = JSONObject()
+        .put("deviceId", strField(d.deviceId))
+        .put("userName", strField(d.userName))
+        .put("deviceModel", strField(d.deviceModel))
+        .put("photoBase64", strField(d.photoBase64.orEmpty()))
+        .put("lastActiveAt", intField(d.lastActiveAt))
+        .put("isActive", boolField(d.isActive))
+        .put("updatedAt", intField(d.updatedAt))
+        .put("isDeleted", boolField(d.isDeleted))
 
     private fun docIdFromName(fullName: String): String = fullName.substringAfterLast('/')
 

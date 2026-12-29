@@ -119,3 +119,24 @@ interface PartyDao {
     @Query("UPDATE parties SET isDeleted = 1, updatedAt = :updatedAt WHERE syncId = :syncId")
     suspend fun softDelete(syncId: String, updatedAt: Long = System.currentTimeMillis())
 }
+
+@Dao
+interface ShopDeviceDao {
+    @Query("SELECT * FROM shop_devices WHERE isDeleted = 0 ORDER BY lastActiveAt DESC")
+    fun observeAllActive(): Flow<List<ShopDeviceEntity>>
+
+    @Query("SELECT * FROM shop_devices")
+    suspend fun getAllIncludingDeleted(): List<ShopDeviceEntity>
+
+    @Query("SELECT * FROM shop_devices WHERE deviceId = :deviceId LIMIT 1")
+    suspend fun getById(deviceId: String): ShopDeviceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(device: ShopDeviceEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(devices: List<ShopDeviceEntity>)
+
+    @Query("UPDATE shop_devices SET isDeleted = 1, isActive = 0, updatedAt = :updatedAt WHERE deviceId = :deviceId")
+    suspend fun softDelete(deviceId: String, updatedAt: Long = System.currentTimeMillis())
+}

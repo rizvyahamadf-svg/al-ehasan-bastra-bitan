@@ -74,6 +74,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.PartyEntity
+import com.example.data.ShopDeviceEntity
 import com.example.data.StaffEntity
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
@@ -96,6 +97,7 @@ fun ExpensesScreen(
     staffList: List<StaffEntity>,
     staffMonthlyBalances: Map<String, Double>,
     parties: List<PartyEntity>,
+    devicesById: Map<String, ShopDeviceEntity> = emptyMap(),
     strings: AppStrings,
     isBengali: Boolean,
     onAddGeneralExpense: (amount: Double, note: String, dateIso: String) -> Unit,
@@ -630,6 +632,7 @@ fun ExpensesScreen(
                     item = entry,
                     strings = strings,
                     isBengali = isBengali,
+                    devicesById = devicesById,
                     onEdit = if (!isStaffMode) ({ editingExpense = entry }) else null,
                     onDelete = { pendingDelete = entry },
                 )

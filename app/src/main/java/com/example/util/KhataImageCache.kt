@@ -40,6 +40,9 @@ object KhataImageCache {
     fun cacheKey(syncId: String, maxSizePx: Int, updatedAt: Long): String =
         "${syncId}_${maxSizePx}_${updatedAt}"
 
+    fun avatarCacheKey(deviceId: String, updatedAt: Long): String =
+        "avatar_${deviceId}_${updatedAt}"
+
     fun get(key: String): ImageBitmap? = synchronized(cache) { cache.get(key) }
 
     fun put(key: String, bitmap: ImageBitmap) {
@@ -48,6 +51,18 @@ object KhataImageCache {
 
     fun evictBySyncId(syncId: String) {
         val prefix = "${syncId}_"
+        synchronized(cache) {
+            val snapshotKeys = cache.snapshot().keys
+            for (k in snapshotKeys) {
+                if (k.startsWith(prefix)) {
+                    cache.remove(k)
+                }
+            }
+        }
+    }
+
+    fun evictAvatar(deviceId: String) {
+        val prefix = "avatar_${deviceId}_"
         synchronized(cache) {
             val snapshotKeys = cache.snapshot().keys
             for (k in snapshotKeys) {

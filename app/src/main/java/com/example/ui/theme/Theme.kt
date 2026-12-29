@@ -23,6 +23,9 @@ data class SemanticColors(
     val warning: Color,
     val warningContainer: Color,
     val onWarningContainer: Color,
+    val exchange: Color,
+    val exchangeContainer: Color,
+    val onExchangeContainer: Color,
     val subtleBorder: Color,
 )
 
@@ -37,6 +40,9 @@ private val LightSemanticColors = SemanticColors(
     warning = AmberWarning,
     warningContainer = AmberContainer,
     onWarningContainer = OnAmberContainer,
+    exchange = IndigoExchange,
+    exchangeContainer = IndigoExchangeContainer,
+    onExchangeContainer = OnIndigoExchangeContainer,
     subtleBorder = HairlineOutline,
 )
 
@@ -51,6 +57,9 @@ private val DarkSemanticColors = SemanticColors(
     warning = Color(0xFFFBBF24),
     warningContainer = Color(0xFF473006),
     onWarningContainer = Color(0xFFFDE68A),
+    exchange = DarkIndigoExchange,
+    exchangeContainer = DarkIndigoExchangeContainer,
+    onExchangeContainer = Color(0xFFE0E7FF),
     subtleBorder = DarkOutline,
 )
 

@@ -28,7 +28,7 @@ data class DailyItemSummary(
     val gojKaporTotal: Double = 0.0,
 ) {
     val hasAnyItem: Boolean
-        get() = threePiecePcs > 0 || lungiPcs > 0 || chadorPcs > 0 || gojKaporTotal > 0.0
+        get() = threePiecePcs != 0 || lungiPcs != 0 || chadorPcs != 0 || kotlin.math.abs(gojKaporTotal) > 0.0001
 }
 
 data class DailySummary(

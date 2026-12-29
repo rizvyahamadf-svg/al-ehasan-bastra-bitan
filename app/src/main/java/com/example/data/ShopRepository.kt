@@ -23,6 +23,7 @@ class ShopRepository(private val context: Context) {
     private val photoDao = db.khataPhotoDao()
     private val dailyCashDao = db.dailyCashDao()
     private val partyDao = db.partyDao()
+    private val deviceDao = db.shopDeviceDao()
     val prefs = ShopPreferences(context)
     val syncClient = FirestoreRestSyncClient(context)
     private val syncMutex = Mutex()
@@ -32,6 +33,7 @@ class ShopRepository(private val context: Context) {
     val allPhotos: Flow<List<KhataPhotoEntity>> = photoDao.observeAllActive()
     val allDailyCash: Flow<List<DailyCashEntity>> = dailyCashDao.observeAllActive()
     val allParties: Flow<List<PartyEntity>> = partyDao.observeAllActive()
+    val allDevices: Flow<List<ShopDeviceEntity>> = deviceDao.observeAllActive()
     val prefsFlow: Flow<ShopPrefsState> = prefs.state
 
     suspend fun setLanguage(language: AppLanguage) = prefs.setLanguage(language)
@@ -61,6 +63,8 @@ class ShopRepository(private val context: Context) {
         note: String,
         staff: StaffEntity? = null,
         addedBy: String,
+        itemsJson: String? = null,
+        addedByDeviceId: String? = null,
     ) {
         val now = System.currentTimeMillis()
         txDao.upsert(
@@ -77,6 +81,8 @@ class ShopRepository(private val context: Context) {
                 timestamp = now,
                 updatedAt = now,
                 isDeleted = false,
+                itemsJson = itemsJson,
+                addedByDeviceId = addedByDeviceId?.takeIf { it.isNotBlank() },
             )
         )
     }
@@ -86,16 +92,20 @@ class ShopRepository(private val context: Context) {
         newDate: String,
         newAmount: Double,
         newNote: String,
+        newType: TransactionType? = null,
+        newItemsJson: String? = existing.itemsJson,
     ) {
         val now = System.currentTimeMillis()
         txDao.upsert(
             existing.copy(
                 date = newDate,
                 monthKey = FormatUtils.monthFromDate(newDate),
+                type = newType?.code ?: existing.type,
                 amount = newAmount,
                 note = newNote.trim(),
                 updatedAt = now,
                 isDeleted = false,
+                itemsJson = newItemsJson,
             )
         )
     }
@@ -211,11 +221,100 @@ class ShopRepository(private val context: Context) {
         partyDao.softDelete(syncId)
     }
 
+    suspend fun ensureCurrentDevice(userName: String, forceHeartbeat: Boolean = false): ShopDeviceEntity =
+        withContext(Dispatchers.IO) {
+            val devId = prefs.getOrCreateDeviceId()
+            val model = ShopPreferences.getDeviceModelName()
+            val now = System.currentTimeMillis()
+            val existing = deviceDao.getById(devId)
+            val resolvedName = userName.trim().ifBlank { existing?.userName.orEmpty().ifBlank { "Shop User" } }
+            val needsUpdate = existing == null ||
+                existing.isDeleted ||
+                existing.userName != resolvedName ||
+                existing.deviceModel != model ||
+                forceHeartbeat ||
+                (now - existing.lastActiveAt) > 5 * 60_000L
+
+            if (needsUpdate) {
+                val updated = ShopDeviceEntity(
+                    deviceId = devId,
+                    userName = resolvedName,
+                    deviceModel = model,
+                    photoBase64 = existing?.photoBase64,
+                    lastActiveAt = now,
+                    isActive = true,
+                    updatedAt = now,
+                    isDeleted = false,
+                )
+                deviceDao.upsert(updated)
+                updated
+            } else {
+                existing!!
+            }
+        }
+
+    suspend fun updateDeviceLabel(deviceId: String, newName: String, isCurrentDevice: Boolean) =
+        withContext(Dispatchers.IO) {
+            val trimmed = newName.trim()
+            if (trimmed.isEmpty()) return@withContext
+            val now = System.currentTimeMillis()
+            val existing = deviceDao.getById(deviceId)
+            val model = existing?.deviceModel?.ifBlank { ShopPreferences.getDeviceModelName() }
+                ?: ShopPreferences.getDeviceModelName()
+            val updated = ShopDeviceEntity(
+                deviceId = deviceId,
+                userName = trimmed,
+                deviceModel = model,
+                photoBase64 = existing?.photoBase64,
+                lastActiveAt = if (isCurrentDevice) now else (existing?.lastActiveAt ?: now),
+                isActive = existing?.isActive ?: true,
+                updatedAt = now,
+                isDeleted = false,
+            )
+            deviceDao.upsert(updated)
+            if (isCurrentDevice) {
+                prefs.updateUserName(trimmed)
+            }
+        }
+
+    suspend fun updateDevicePhoto(deviceId: String, photoUri: Uri, isCurrentDevice: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val base64 = ImageCompressor.compressProfilePhotoToBase64(context, photoUri, targetSizePx = 200)
+                ?: return@withContext false
+            val now = System.currentTimeMillis()
+            val existing = deviceDao.getById(deviceId)
+            val curName = prefs.state.first().userName.ifBlank { "Shop User" }
+            val updated = ShopDeviceEntity(
+                deviceId = deviceId,
+                userName = existing?.userName?.ifBlank { curName } ?: curName,
+                deviceModel = existing?.deviceModel?.ifBlank { ShopPreferences.getDeviceModelName() }
+                    ?: ShopPreferences.getDeviceModelName(),
+                photoBase64 = base64,
+                lastActiveAt = if (isCurrentDevice) now else (existing?.lastActiveAt ?: now),
+                isActive = existing?.isActive ?: true,
+                updatedAt = now,
+                isDeleted = false,
+            )
+            KhataImageCache.evictAvatar(deviceId)
+            deviceDao.upsert(updated)
+            true
+        }
+
+    suspend fun deleteDevice(deviceId: String) = withContext(Dispatchers.IO) {
+        KhataImageCache.evictAvatar(deviceId)
+        deviceDao.softDelete(deviceId)
+    }
+
     suspend fun syncWithCloud(silent: Boolean = false): CloudSyncResult = withContext(Dispatchers.IO) {
         syncMutex.withLock {
             val currentPrefs = prefs.state.first()
             val config = currentPrefs.firebaseConfig
                 ?: return@withLock CloudSyncResult(success = false, errorMessage = "No Firebase config")
+
+            // Keep current device record registered with throttled heartbeat
+            if (currentPrefs.isUnlocked) {
+                ensureCurrentDevice(currentPrefs.userName, forceHeartbeat = false)
+            }
 
             val result = syncClient.syncAll(
                 config = config,
@@ -226,6 +325,7 @@ class ShopRepository(private val context: Context) {
                 localPhotos = photoDao.getAllIncludingDeleted(),
                 localDailyCash = dailyCashDao.getAllIncludingDeleted(),
                 localParties = partyDao.getAllIncludingDeleted(),
+                localDevices = deviceDao.getAllIncludingDeleted(),
             )
 
             if (result.success) {
@@ -233,13 +333,15 @@ class ShopRepository(private val context: Context) {
                     result.mergedTransactions.isNotEmpty() ||
                     result.mergedPhotos.isNotEmpty() ||
                     result.mergedDailyCash.isNotEmpty() ||
-                    result.mergedParties.isNotEmpty()
+                    result.mergedParties.isNotEmpty() ||
+                    result.mergedDevices.isNotEmpty()
 
                 if (result.mergedStaff.isNotEmpty()) staffDao.upsertAll(result.mergedStaff)
                 if (result.mergedTransactions.isNotEmpty()) txDao.upsertAll(result.mergedTransactions)
                 if (result.mergedPhotos.isNotEmpty()) photoDao.upsertAll(result.mergedPhotos)
                 if (result.mergedDailyCash.isNotEmpty()) dailyCashDao.upsertAll(result.mergedDailyCash)
                 if (result.mergedParties.isNotEmpty()) partyDao.upsertAll(result.mergedParties)
+                if (result.mergedDevices.isNotEmpty()) deviceDao.upsertAll(result.mergedDevices)
 
                 // Auto-lock if shop password changed on another connected device
                 val remotePassDiffers = !result.remotePasswordHash.isNullOrBlank() &&
@@ -273,6 +375,7 @@ class ShopRepository(private val context: Context) {
             photos = photoDao.getAllIncludingDeleted(),
             dailyCash = dailyCashDao.getAllIncludingDeleted(),
             parties = partyDao.getAllIncludingDeleted(),
+            devices = deviceDao.getAllIncludingDeleted(),
         )
         BackupJsonHelper.writeExportFile(context, json)
     }
@@ -285,6 +388,7 @@ class ShopRepository(private val context: Context) {
             if (parsed.photos.isNotEmpty()) photoDao.upsertAll(parsed.photos)
             if (parsed.dailyCash.isNotEmpty()) dailyCashDao.upsertAll(parsed.dailyCash)
             if (parsed.parties.isNotEmpty()) partyDao.upsertAll(parsed.parties)
+            if (parsed.devices.isNotEmpty()) deviceDao.upsertAll(parsed.devices)
             true
         } catch (_: Exception) {
             false

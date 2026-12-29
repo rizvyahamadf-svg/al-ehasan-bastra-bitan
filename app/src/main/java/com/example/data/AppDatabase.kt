@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         KhataPhotoEntity::class,
         DailyCashEntity::class,
         PartyEntity::class,
+        ShopDeviceEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun khataPhotoDao(): KhataPhotoDao
     abstract fun dailyCashDao(): DailyCashDao
     abstract fun partyDao(): PartyDao
+    abstract fun shopDeviceDao(): ShopDeviceDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -60,6 +62,28 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `itemsJson` TEXT")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `addedByDeviceId` TEXT")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `shop_devices` (
+                        `deviceId` TEXT NOT NULL,
+                        `userName` TEXT NOT NULL,
+                        `deviceModel` TEXT NOT NULL,
+                        `photoBase64` TEXT,
+                        `lastActiveAt` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        PRIMARY KEY(`deviceId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -69,7 +93,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "al_ehasan_bastra_bitan.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
         }
     }

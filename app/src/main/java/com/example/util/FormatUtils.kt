@@ -100,6 +100,21 @@ object FormatUtils {
         }
     }
 
+    fun formatRelativeTime(timestampMillis: Long, isBengali: Boolean): String {
+        if (timestampMillis <= 0L) return if (isBengali) "অজানা" else "Unknown"
+        val diffMs = (System.currentTimeMillis() - timestampMillis).coerceAtLeast(0L)
+        val mins = diffMs / 60_000L
+        val hours = diffMs / 3_600_000L
+        val days = diffMs / 86_400_000L
+        return when {
+            mins < 2 -> if (isBengali) "অনলাইন" else "Online"
+            mins < 60 -> if (isBengali) "${toBengaliDigits(mins.toString())} মিনিট আগে" else "$mins min ago"
+            hours < 24 -> if (isBengali) "${toBengaliDigits(hours.toString())} ঘণ্টা আগে" else "${hours}h ago"
+            days < 7 -> if (isBengali) "${toBengaliDigits(days.toString())} দিন আগে" else "${days}d ago"
+            else -> formatShortDisplayDate(dateIsoFromMillis(timestampMillis), isBengali)
+        }
+    }
+
     fun formatDisplayDate(dateIso: String, isBengali: Boolean): String {
         return try {
             val date = isoDateFormat.parse(dateIso) ?: return dateIso

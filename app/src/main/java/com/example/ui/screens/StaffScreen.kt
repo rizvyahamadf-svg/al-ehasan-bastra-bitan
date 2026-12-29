@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.ShopDeviceEntity
 import com.example.data.StaffEntity
 import com.example.data.StaffMonthlySummary
 import com.example.data.TransactionEntity
@@ -77,6 +78,7 @@ import com.example.util.FormatUtils
 fun StaffScreen(
     monthIso: String,
     summaries: List<StaffMonthlySummary>,
+    devicesById: Map<String, ShopDeviceEntity> = emptyMap(),
     strings: AppStrings,
     isBengali: Boolean,
     onShiftMonth: (Int) -> Unit,
@@ -382,6 +384,7 @@ fun StaffScreen(
                                     item = payout,
                                     strings = strings,
                                     isBengali = isBengali,
+                                    devicesById = devicesById,
                                     onDelete = { txToDelete = payout },
                                 )
                             }

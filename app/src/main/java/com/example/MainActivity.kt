@@ -80,6 +80,7 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.stringsFor
 import com.example.ui.BottomTab
 import com.example.ui.ShopViewModel
+import com.example.ui.components.DeviceAvatar
 import com.example.ui.components.LanguageToggleChip
 import com.example.ui.components.PhotoLightboxDialog
 import com.example.ui.components.SyncStatusBadge
@@ -123,6 +124,11 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
     val todayStaffPayouts by vm.todayStaffPayouts.collectAsStateWithLifecycle()
     val allTransactions by vm.allTransactions.collectAsStateWithLifecycle()
     val allParties by vm.allParties.collectAsStateWithLifecycle()
+    val allDevices by vm.allDevices.collectAsStateWithLifecycle()
+    val currentDeviceId by vm.currentDeviceId.collectAsStateWithLifecycle()
+    val devicesById = remember(allDevices) { allDevices.associateBy { it.deviceId } }
+    val currentDevice = remember(devicesById, currentDeviceId) { devicesById[currentDeviceId] }
+
     val allStaff by vm.allStaff.collectAsStateWithLifecycle()
     val staffMonth by vm.staffMonth.collectAsStateWithLifecycle()
     val staffSummaries by vm.staffSummaries.collectAsStateWithLifecycle()
@@ -135,9 +141,13 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     var viewingPhoto by remember { mutableStateOf<KhataPhotoEntity?>(null) }
 
-    // Track target date for camera / gallery photo capture
+    // Track target date for khata camera / gallery photo capture
     var pendingPhotoDate by remember { mutableStateOf<String?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    // Track target deviceId for profile photo camera / gallery capture
+    var pendingProfileDeviceId by remember { mutableStateOf<String?>(null) }
+    var pendingProfileCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
@@ -161,6 +171,28 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
         pendingPhotoDate = null
     }
 
+    val profileCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val uri = pendingProfileCameraUri
+        val devId = pendingProfileDeviceId
+        if (success && uri != null && !devId.isNullOrBlank()) {
+            vm.updateDevicePhoto(devId, uri)
+        }
+        pendingProfileCameraUri = null
+        pendingProfileDeviceId = null
+    }
+
+    val profileGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val devId = pendingProfileDeviceId
+        if (uri != null && !devId.isNullOrBlank()) {
+            vm.updateDevicePhoto(devId, uri)
+        }
+        pendingProfileDeviceId = null
+    }
+
     val importBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -179,6 +211,20 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
     val launchGalleryForDate: (String) -> Unit = { dateIso ->
         pendingPhotoDate = dateIso
         galleryLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    val launchProfileCameraForDevice: (String) -> Unit = { devId ->
+        val (uri, _) = ImageCompressor.createCameraOutputUri(context)
+        pendingProfileDeviceId = devId
+        pendingProfileCameraUri = uri
+        profileCameraLauncher.launch(uri)
+    }
+
+    val launchProfileGalleryForDevice: (String) -> Unit = { devId ->
+        pendingProfileDeviceId = devId
+        profileGalleryLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
     }
@@ -271,13 +317,28 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 if (prefs.userName.isNotBlank()) {
-                                                    Text(
-                                                        text = prefs.userName,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    ) {
+                                                        DeviceAvatar(
+                                                            deviceId = currentDevice?.deviceId ?: currentDeviceId,
+                                                            displayName = currentDevice?.userName?.ifBlank { prefs.userName } ?: prefs.userName,
+                                                            photoBase64 = currentDevice?.photoBase64,
+                                                            updatedAt = currentDevice?.updatedAt ?: 0L,
+                                                            size = 18.dp,
+                                                            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                                            borderWidth = 0.8.dp,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                        Text(
+                                                            text = prefs.userName,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -411,15 +472,20 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                             summary = todaySummary,
                                             isViewingToday = isViewingToday,
                                             parties = allParties,
+                                            devicesById = devicesById,
                                             isUploadingPhoto = isUploadingPhoto,
                                             strings = strings,
                                             isBengali = isBengali,
                                             onShiftDate = vm::shiftSelectedDate,
                                             onSelectDate = vm::selectDate,
                                             onJumpToToday = vm::jumpToToday,
-                                            onAddSale = { amt, note, dateIso -> vm.addSale(amt, note, dateIso) },
+                                            onAddSale = { txType, amt, note, dateIso, itemsJson ->
+                                                vm.addSaleEntry(txType, amt, note, dateIso, itemsJson)
+                                            },
                                             onAddExpense = { amt, note, dateIso -> vm.addGeneralExpense(amt, note, dateIso) },
-                                            onUpdateEntry = vm::updateTransaction,
+                                            onUpdateEntry = { existing, newDate, newAmount, newNote, newType, newItemsJson ->
+                                                vm.updateTransaction(existing, newDate, newAmount, newNote, newType, newItemsJson)
+                                            },
                                             onAddParty = vm::addParty,
                                             onDeleteParty = vm::deleteParty,
                                             onSetSabekCash = vm::setSabekCash,
@@ -437,10 +503,13 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                             staffList = allStaff,
                                             staffMonthlyBalances = staffBalances,
                                             parties = allParties,
+                                            devicesById = devicesById,
                                             strings = strings,
                                             isBengali = isBengali,
                                             onAddGeneralExpense = { amt, note, dateIso -> vm.addGeneralExpense(amt, note, dateIso) },
-                                            onUpdateEntry = vm::updateTransaction,
+                                            onUpdateEntry = { existing, newDate, newAmount, newNote ->
+                                                vm.updateTransaction(existing, newDate, newAmount, newNote)
+                                            },
                                             onAddParty = vm::addParty,
                                             onDeleteParty = vm::deleteParty,
                                             onAddStaffPayout = { staff, isBeton, amt, note ->
@@ -453,6 +522,7 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                         BottomTab.STAFF -> StaffScreen(
                                             monthIso = staffMonth,
                                             summaries = staffSummaries,
+                                            devicesById = devicesById,
                                             strings = strings,
                                             isBengali = isBengali,
                                             onShiftMonth = vm::shiftStaffMonth,
@@ -468,12 +538,15 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                             monthlySummary = historySummary,
                                             allTransactions = allTransactions,
                                             parties = allParties,
+                                            devicesById = devicesById,
                                             strings = strings,
                                             isBengali = isBengali,
                                             onShiftMonth = vm::shiftHistoryMonth,
                                             onSetMonth = vm::setHistoryMonth,
                                             onLookupDate = vm::getDailySummaryForDate,
-                                            onUpdateEntry = vm::updateTransaction,
+                                            onUpdateEntry = { existing, newDate, newAmount, newNote, newType, newItemsJson ->
+                                                vm.updateTransaction(existing, newDate, newAmount, newNote, newType, newItemsJson)
+                                            },
                                             onDeleteEntry = vm::deleteTransaction,
                                             onAddParty = vm::addParty,
                                             onDeleteParty = vm::deleteParty,
@@ -486,11 +559,17 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
 
                                         BottomTab.SETTINGS -> SettingsScreen(
                                             prefs = prefs,
+                                            allDevices = allDevices,
+                                            currentDeviceId = currentDeviceId,
                                             syncStatus = syncStatus,
                                             lastSyncError = lastSyncError,
                                             strings = strings,
                                             isBengali = isBengali,
                                             onUpdateName = vm::updateUserName,
+                                            onUpdateDeviceProfile = vm::updateDeviceProfile,
+                                            onPickDevicePhotoGallery = launchProfileGalleryForDevice,
+                                            onTakeDevicePhotoCamera = launchProfileCameraForDevice,
+                                            onDeleteDevice = vm::deleteDevice,
                                             onSelectLanguage = vm::setLanguage,
                                             onChangePassword = vm::changePassword,
                                             onConnectFirebase = vm::connectFirebaseConfig,

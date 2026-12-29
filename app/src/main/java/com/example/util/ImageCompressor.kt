@@ -142,6 +142,72 @@ object ImageCompressor {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
+    /**
+     * Center-crops to a square and scales to max 200x200px JPEG (~10-20KB)
+     * so device profile avatars sync quickly in Firestore and render at 60fps.
+     */
+    suspend fun compressProfilePhotoToBase64(
+        context: Context,
+        sourceUri: Uri,
+        targetSizePx: Int = 200,
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return@withContext null
+
+            val sampleSize = calculateInSampleSize(maxOf(boundsOpts.outWidth, boundsOpts.outHeight), targetSizePx * 2)
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val rawBitmap = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return@withContext null
+
+            val rotation = readExifRotation(context, sourceUri)
+            val rotated = if (rotation != 0f) {
+                val matrix = Matrix().apply { postRotate(rotation) }
+                Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+                    .also { if (it !== rawBitmap) rawBitmap.recycle() }
+            } else {
+                rawBitmap
+            }
+
+            // Center-crop square
+            val side = minOf(rotated.width, rotated.height)
+            val left = (rotated.width - side) / 2
+            val top = (rotated.height - side) / 2
+            val squared = if (rotated.width != rotated.height) {
+                Bitmap.createBitmap(rotated, left, top, side, side)
+                    .also { if (it !== rotated) rotated.recycle() }
+            } else {
+                rotated
+            }
+
+            val finalBitmap = if (squared.width > targetSizePx) {
+                Bitmap.createScaledBitmap(squared, targetSizePx, targetSizePx, true)
+                    .also { if (it !== squared) squared.recycle() }
+            } else {
+                squared
+            }
+
+            val baos = ByteArrayOutputStream()
+            var quality = 74
+            do {
+                baos.reset()
+                finalBitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                quality -= 10
+            } while (baos.size() > 28_000 && quality >= 34)
+            finalBitmap.recycle()
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun calculateInSampleSize(rawWidth: Int, reqWidth: Int): Int {
         var inSampleSize = 1
         while (rawWidth / (inSampleSize * 2) >= reqWidth) {

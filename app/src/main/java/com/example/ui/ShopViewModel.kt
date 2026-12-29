@@ -10,6 +10,7 @@ import com.example.data.FirebaseWebConfig
 import com.example.data.KhataPhotoEntity
 import com.example.data.MonthlySummary
 import com.example.data.PartyEntity
+import com.example.data.ShopDeviceEntity
 import com.example.data.ShopPrefsState
 import com.example.data.ShopRepository
 import com.example.data.StaffEntity
@@ -82,6 +83,15 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList(),
     )
+
+    val allDevices: StateFlow<List<ShopDeviceEntity>> = repo.allDevices.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
+    private val _currentDeviceId = MutableStateFlow("")
+    val currentDeviceId: StateFlow<String> = _currentDeviceId.asStateFlow()
 
     private val _selectedTab = MutableStateFlow(BottomTab.TODAY)
     val selectedTab: StateFlow<BottomTab> = _selectedTab.asStateFlow()
@@ -219,7 +229,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         val daily = allDates.map { d -> buildDailySummary(d, monthTx, monthPhotos, cashList) }
         MonthlySummary(
             monthKey = month,
-            totalSales = monthTx.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }.sumOf { it.amount },
+            totalSales = TransactionNoteHelper.computeNetSales(monthTx),
             totalExpenses = monthTx.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }.sumOf { it.amount },
             dailySummaries = daily,
         )
@@ -233,6 +243,16 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     init {
+        // Initialize unique device ID & register current device profile
+        viewModelScope.launch {
+            val initial = repo.prefsFlow.first()
+            val devId = repo.prefs.getOrCreateDeviceId()
+            _currentDeviceId.value = devId
+            if (initial.isUnlocked) {
+                repo.ensureCurrentDevice(initial.userName, forceHeartbeat = true)
+            }
+        }
+
         // Keep today's date fresh if app stays open across midnight
         viewModelScope.launch {
             while (isActive) {
@@ -287,7 +307,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             it.date == date && !TransactionType.fromCode(it.type).isStaffPayout
         }.sortedByDescending { it.timestamp }
         val dayPhotos = photoList.filter { it.date == date }.sortedByDescending { it.timestamp }
-        val sales = dayTx.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }.sumOf { it.amount }
+        val sales = TransactionNoteHelper.computeNetSales(dayTx)
         val expenses = dayTx.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }.sumOf { it.amount }
         val sabek = cashList.firstOrNull { it.date == date }?.amount ?: 0.0
         val itemSummary = TransactionNoteHelper.computeDailyItemSummary(dayTx)
@@ -340,6 +360,9 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         if (enteredHash != prefs.value.passwordHash) return s.errorWrongPassword
         viewModelScope.launch {
             repo.unlock(name)
+            val devId = repo.prefs.getOrCreateDeviceId()
+            _currentDeviceId.value = devId
+            repo.ensureCurrentDevice(name, forceHeartbeat = true)
             if (prefs.value.isCloudConfigured) {
                 triggerCloudSync(silent = true)
             }
@@ -353,10 +376,47 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateUserName(newName: String) {
         val s = stringsFor(prefs.value.language)
-        if (newName.isBlank()) return
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            repo.updateUserName(newName)
+            repo.updateUserName(trimmed)
+            val devId = _currentDeviceId.value.ifBlank { repo.prefs.getOrCreateDeviceId() }
+            _currentDeviceId.value = devId
+            repo.updateDeviceLabel(devId, trimmed, isCurrentDevice = true)
             _messages.tryEmit(s.nameUpdatedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun updateDeviceProfile(deviceId: String, newName: String) {
+        val s = stringsFor(prefs.value.language)
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        val isSelf = deviceId == _currentDeviceId.value
+        viewModelScope.launch {
+            repo.updateDeviceLabel(deviceId, trimmed, isCurrentDevice = isSelf)
+            _messages.tryEmit(s.deviceUpdatedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun updateDevicePhoto(deviceId: String, uri: Uri) {
+        val s = stringsFor(prefs.value.language)
+        val isSelf = deviceId == _currentDeviceId.value
+        viewModelScope.launch {
+            val ok = repo.updateDevicePhoto(deviceId, uri, isCurrentDevice = isSelf)
+            _messages.tryEmit(if (ok) s.profilePhotoUpdatedMsg else s.photoErrorMsg)
+            if (ok && prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun deleteDevice(deviceId: String) {
+        val s = stringsFor(prefs.value.language)
+        if (deviceId == _currentDeviceId.value) return
+        viewModelScope.launch {
+            repo.deleteDevice(deviceId)
+            _messages.tryEmit(s.deviceRemovedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
         }
     }
 
@@ -374,20 +434,44 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         return null
     }
 
-    fun addSale(amount: Double, note: String, date: String = _selectedDate.value) {
+    fun addSaleEntry(
+        type: TransactionType,
+        amount: Double,
+        note: String,
+        date: String = _selectedDate.value,
+        itemsJson: String? = null,
+    ) {
         val s = stringsFor(prefs.value.language)
         _selectedDate.value = date
         viewModelScope.launch {
+            val devId = _currentDeviceId.value.ifBlank { repo.prefs.getOrCreateDeviceId() }
+            _currentDeviceId.value = devId
+            val fallbackNote = when (type) {
+                TransactionType.RETURN -> s.returnLabel
+                TransactionType.EXCHANGE -> s.exchangeLabel
+                else -> s.saleLabel
+            }
             repo.addTransaction(
                 date = date,
-                type = TransactionType.SALE,
+                type = type,
                 amount = amount,
-                note = note.ifBlank { s.saleLabel },
+                note = note.ifBlank { fallbackNote },
                 addedBy = prefs.value.userName,
+                itemsJson = itemsJson,
+                addedByDeviceId = devId,
             )
-            _messages.tryEmit(s.saleSavedMsg)
+            val savedMsg = when (type) {
+                TransactionType.RETURN -> s.returnSavedMsg
+                TransactionType.EXCHANGE -> s.exchangeSavedMsg
+                else -> s.saleSavedMsg
+            }
+            _messages.tryEmit(savedMsg)
             if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
         }
+    }
+
+    fun addSale(amount: Double, note: String, date: String = _selectedDate.value) {
+        addSaleEntry(TransactionType.SALE, amount, note, date, itemsJson = null)
     }
 
     fun setSabekCash(date: String, amount: Double) {
@@ -413,12 +497,15 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         val s = stringsFor(prefs.value.language)
         _selectedDate.value = date
         viewModelScope.launch {
+            val devId = _currentDeviceId.value.ifBlank { repo.prefs.getOrCreateDeviceId() }
+            _currentDeviceId.value = devId
             repo.addTransaction(
                 date = date,
                 type = TransactionType.EXPENSE_GENERAL,
                 amount = amount,
                 note = note.ifBlank { s.generalExpenseLabel },
                 addedBy = prefs.value.userName,
+                addedByDeviceId = devId,
             )
             _messages.tryEmit(s.expenseSavedMsg)
             if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
@@ -430,6 +517,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         newDate: String,
         newAmount: Double,
         newNote: String,
+        newType: TransactionType? = null,
+        newItemsJson: String? = existing.itemsJson,
     ) {
         val s = stringsFor(prefs.value.language)
         viewModelScope.launch {
@@ -438,6 +527,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 newDate = newDate,
                 newAmount = newAmount,
                 newNote = newNote,
+                newType = newType,
+                newItemsJson = newItemsJson,
             )
             _messages.tryEmit(s.entryUpdatedMsg)
             if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
@@ -476,6 +567,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         val txType = if (isBeton) TransactionType.EXPENSE_STAFF_BETON else TransactionType.EXPENSE_STAFF_SHAPTA
         val defaultNote = if (isBeton) "${staff.name} - ${s.betonLabel}" else "${staff.name} - ${s.shaptaLabel}"
         viewModelScope.launch {
+            val devId = _currentDeviceId.value.ifBlank { repo.prefs.getOrCreateDeviceId() }
+            _currentDeviceId.value = devId
             repo.addTransaction(
                 date = date,
                 type = txType,
@@ -483,6 +576,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 note = note.ifBlank { defaultNote },
                 staff = staff,
                 addedBy = prefs.value.userName,
+                addedByDeviceId = devId,
             )
             _messages.tryEmit(s.payoutSavedMsg)
             if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
