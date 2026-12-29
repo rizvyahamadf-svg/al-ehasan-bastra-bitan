@@ -116,6 +116,50 @@ object KhataImageCache {
         imageBitmap
     }
 
+    suspend fun loadFromUrl(
+        cacheKey: String,
+        url: String,
+        maxSizePx: Int = THUMBNAIL_MAX_PX,
+        useRgb565: Boolean = maxSizePx <= THUMBNAIL_MAX_PX,
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        get(cacheKey)?.let { return@withContext it }
+        if (url.isBlank()) return@withContext null
+
+        val bytes = try {
+            val connection = (java.net.URL(url).openConnection() as? java.net.HttpURLConnection)
+                ?: return@withContext null
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 15_000
+            connection.instanceFollowRedirects = true
+            try {
+                if (connection.responseCode !in 200..299) return@withContext null
+                val maxBytes = 12 * 1024 * 1024
+                val buffer = ByteArray(8192)
+                val out = java.io.ByteArrayOutputStream()
+                var total = 0
+                connection.inputStream.use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        total += read
+                        if (total > maxBytes) return@withContext null
+                        out.write(buffer, 0, read)
+                    }
+                }
+                out.toByteArray()
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return@withContext null
+
+        val decoded = decodeDownsampledBytes(bytes, maxSizePx, useRgb565) ?: return@withContext null
+        val imageBitmap = decoded.asImageBitmap()
+        put(cacheKey, imageBitmap)
+        imageBitmap
+    }
+
     suspend fun fileExists(localPath: String): Boolean = withContext(Dispatchers.IO) {
         if (localPath.isBlank()) return@withContext false
         val f = File(localPath)

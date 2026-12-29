@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +59,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.i18n.AppStrings
 import com.example.ui.components.LanguageToggleChip
@@ -78,10 +77,6 @@ fun LockScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    val previewBanner = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_shop_lock_banner_1798199647239)
-    } else null
 
     val tryUnlock = {
         val err = onUnlock(name, password)
@@ -106,11 +101,9 @@ fun LockScreen(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
             ) {
-                AsyncImage(
-                    model = R.drawable.img_shop_lock_banner_1798199647239,
+                Image(
+                    painter = painterResource(R.drawable.img_shop_lock_banner_1798199647239),
                     contentDescription = strings.appName,
-                    placeholder = previewBanner,
-                    error = previewBanner,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -156,8 +149,8 @@ fun LockScreen(
                         border = BorderStroke(1.5.dp, Color(0xFFE5BE67)),
                         modifier = Modifier.size(58.dp),
                     ) {
-                        AsyncImage(
-                            model = R.drawable.ic_launcher_foreground_img_1798199646792,
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground_img_1798199646792),
                             contentDescription = strings.appName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

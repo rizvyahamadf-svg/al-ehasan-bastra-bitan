@@ -18,17 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.example.data.KhataPhotoEntity
 import com.example.util.KhataImageCache
 
 private sealed interface KhataImageState {
     data object Loading : KhataImageState
-    data class LocalBitmap(val bitmap: ImageBitmap) : KhataImageState
-    data class RemoteFallback(val url: String) : KhataImageState
+    data class Loaded(val bitmap: ImageBitmap) : KhataImageState
     data object Missing : KhataImageState
 }
 
@@ -36,7 +32,7 @@ private sealed interface KhataImageState {
  * Displays a Khata photo without blocking the main thread during scrolling or composition:
  * - Reads instant cache hits from [KhataImageCache] (in-memory LruCache).
  * - Checks file existence and decodes/downsamples local files on Dispatchers.IO.
- * - Falls back to Coil with explicit pixel size cap for remote-only URLs.
+ * - Falls back to built-in HTTP loading + downsampling cached in [KhataImageCache] for remote URLs.
  */
 @Composable
 fun KhataPhotoImage(
@@ -46,19 +42,13 @@ fun KhataPhotoImage(
     maxSizePx: Int = KhataImageCache.THUMBNAIL_MAX_PX,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val key = remember(photo.syncId, maxSizePx, photo.updatedAt) {
         KhataImageCache.cacheKey(photo.syncId, maxSizePx, photo.updatedAt)
     }
 
-    val initialState = remember(key, photo.remoteUrl) {
+    val initialState = remember(key) {
         val cached = KhataImageCache.get(key)
-        when {
-            cached != null -> KhataImageState.LocalBitmap(cached)
-            photo.localPath.isBlank() && !photo.remoteUrl.isNullOrBlank() ->
-                KhataImageState.RemoteFallback(photo.remoteUrl)
-            else -> KhataImageState.Loading
-        }
+        if (cached != null) KhataImageState.Loaded(cached) else KhataImageState.Loading
     }
 
     val state by produceState<KhataImageState>(
@@ -67,40 +57,40 @@ fun KhataPhotoImage(
         key2 = photo.localPath,
         key3 = photo.remoteUrl,
     ) {
-        if (value is KhataImageState.LocalBitmap) return@produceState
+        if (value is KhataImageState.Loaded) return@produceState
+        val useRgb565 = maxSizePx <= KhataImageCache.THUMBNAIL_MAX_PX
         val localBitmap = KhataImageCache.loadFromFile(
             cacheKey = key,
             localPath = photo.localPath,
             maxSizePx = maxSizePx,
-            useRgb565 = maxSizePx <= KhataImageCache.THUMBNAIL_MAX_PX,
+            useRgb565 = useRgb565,
         )
-        value = when {
-            localBitmap != null -> KhataImageState.LocalBitmap(localBitmap)
-            !photo.remoteUrl.isNullOrBlank() -> KhataImageState.RemoteFallback(photo.remoteUrl)
-            else -> KhataImageState.Missing
+        if (localBitmap != null) {
+            value = KhataImageState.Loaded(localBitmap)
+            return@produceState
+        }
+        val remoteUrl = photo.remoteUrl
+        if (!remoteUrl.isNullOrBlank()) {
+            val remoteBitmap = KhataImageCache.loadFromUrl(
+                cacheKey = key,
+                url = remoteUrl,
+                maxSizePx = maxSizePx,
+                useRgb565 = useRgb565,
+            )
+            value = if (remoteBitmap != null) {
+                KhataImageState.Loaded(remoteBitmap)
+            } else {
+                KhataImageState.Missing
+            }
+        } else {
+            value = KhataImageState.Missing
         }
     }
 
     when (val s = state) {
-        is KhataImageState.LocalBitmap -> {
+        is KhataImageState.Loaded -> {
             Image(
                 bitmap = s.bitmap,
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                modifier = modifier,
-            )
-        }
-
-        is KhataImageState.RemoteFallback -> {
-            val request = remember(context, s.url, maxSizePx) {
-                ImageRequest.Builder(context)
-                    .data(s.url)
-                    .size(maxSizePx)
-                    .crossfade(false)
-                    .build()
-            }
-            AsyncImage(
-                model = request,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 modifier = modifier,

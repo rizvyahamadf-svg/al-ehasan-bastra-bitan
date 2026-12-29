@@ -12,6 +12,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,12 +70,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import com.example.data.KhataPhotoEntity
 import com.example.i18n.AppLanguage
 import com.example.i18n.stringsFor
@@ -299,8 +300,8 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                                 border = BorderStroke(1.dp, Color(0xFFE5BE67)),
                                                 modifier = Modifier.size(36.dp),
                                             ) {
-                                                AsyncImage(
-                                                    model = R.drawable.ic_launcher_foreground_img_1798199646792,
+                                                Image(
+                                                    painter = painterResource(R.drawable.ic_launcher_foreground_img_1798199646792),
                                                     contentDescription = strings.appName,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier
