@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,18 +21,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -38,42 +52,56 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.PartyEntity
 import com.example.data.StaffEntity
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.i18n.AppStrings
+import com.example.ui.components.AddExpenseDialog
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.PartySelectorSection
 import com.example.ui.components.TransactionEntryCard
 import com.example.ui.theme.LocalSemanticColors
+import com.example.util.ExpenseCategory
 import com.example.util.FormatUtils
+import com.example.util.TransactionNoteHelper
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExpensesScreen(
+    selectedDate: String,
     todayTransactions: List<TransactionEntity>,
     todayStaffPayouts: List<TransactionEntity>,
     staffList: List<StaffEntity>,
     staffMonthlyBalances: Map<String, Double>,
+    parties: List<PartyEntity>,
     strings: AppStrings,
     isBengali: Boolean,
-    onAddGeneralExpense: (amount: Double, note: String) -> Unit,
+    onAddGeneralExpense: (amount: Double, note: String, dateIso: String) -> Unit,
+    onUpdateEntry: (existing: TransactionEntity, newDate: String, newAmount: Double, newNote: String) -> Unit,
+    onAddParty: (name: String, onCreated: (PartyEntity) -> Unit) -> Unit,
+    onDeleteParty: (String) -> Unit,
     onAddStaffPayout: (staff: StaffEntity, isBeton: Boolean, amount: Double, note: String) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onNavigateToStaffTab: () -> Unit,
@@ -81,7 +109,11 @@ fun ExpensesScreen(
     val semantic = LocalSemanticColors.current
     var isStaffMode by remember { mutableStateOf(false) }
 
-    // General expense fields
+    // General expense fields (defaults to active selected ledger date!)
+    var expenseDate by remember(selectedDate) { mutableStateOf(selectedDate) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf(ExpenseCategory.PARTY) }
+    var selectedPartyName by remember { mutableStateOf("") }
     var genNote by remember { mutableStateOf("") }
     var genAmount by remember { mutableStateOf("") }
     var genError by remember { mutableStateOf<String?>(null) }
@@ -94,6 +126,7 @@ fun ExpensesScreen(
     var staffNote by remember { mutableStateOf("") }
     var staffError by remember { mutableStateOf<String?>(null) }
 
+    var editingExpense by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
 
     LaunchedEffect(staffList) {
@@ -104,11 +137,17 @@ fun ExpensesScreen(
         }
     }
 
-    val todayExpenses = remember(todayTransactions) {
-        todayTransactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
+    val todayExpenses by remember(todayTransactions) {
+        derivedStateOf {
+            todayTransactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
+        }
     }
-    val todayExpenseTotal = remember(todayExpenses) { todayExpenses.sumOf { it.amount } }
-    val todayStaffPayoutTotal = remember(todayStaffPayouts) { todayStaffPayouts.sumOf { it.amount } }
+    val todayExpenseTotal by remember(todayExpenses) {
+        derivedStateOf { todayExpenses.sumOf { it.amount } }
+    }
+    val todayStaffPayoutTotal by remember(todayStaffPayouts) {
+        derivedStateOf { todayStaffPayouts.sumOf { it.amount } }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -121,11 +160,18 @@ fun ExpensesScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = strings.expensesTabTitle,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.expensesTabTitle,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = FormatUtils.formatShortDisplayDate(selectedDate, isBengali),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Surface(
                     color = if (isStaffMode) semantic.goldContainer else semantic.expenseContainer,
                     shape = RoundedCornerShape(10.dp),
@@ -180,29 +226,105 @@ fun ExpensesScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (!isStaffMode) {
-                        // General Shop Expense Form
+                        // Date picker chip for general expense
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showDatePicker = true }
+                                .testTag("expenses_tab_date_chip"),
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CalendarMonth,
+                                        contentDescription = strings.expenseDateLabel,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = FormatUtils.formatShortDisplayDate(expenseDate, isBengali),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowDropDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Category Chips (Party & Somiti prominently first!)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            strings.quickNotesGeneral.forEach { preset ->
-                                SuggestionChip(
-                                    onClick = { genNote = preset },
-                                    label = { Text(preset, style = MaterialTheme.typography.labelSmall) },
+                            ExpenseCategory.entries.forEach { cat ->
+                                val isSelected = selectedCategory == cat
+                                val icon = when (cat) {
+                                    ExpenseCategory.PARTY -> Icons.Rounded.Storefront
+                                    ExpenseCategory.SOMITI -> Icons.Rounded.AccountBalance
+                                    ExpenseCategory.ELECTRICITY -> Icons.Rounded.Bolt
+                                    ExpenseCategory.TEA_SNACKS -> Icons.Rounded.LocalCafe
+                                    ExpenseCategory.TRANSPORT -> Icons.Rounded.DirectionsBus
+                                    ExpenseCategory.CARRY_BAGS -> Icons.Rounded.ShoppingBag
+                                    ExpenseCategory.OTHER -> Icons.Rounded.MoreHoriz
+                                }
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { selectedCategory = cat },
+                                    leadingIcon = {
+                                        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = {
+                                        Text(
+                                            text = TransactionNoteHelper.expenseCategoryLabel(cat, strings),
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = if (cat == ExpenseCategory.PARTY || cat == ExpenseCategory.SOMITI) {
+                                            semantic.goldContainer
+                                        } else {
+                                            semantic.expenseContainer
+                                        },
+                                        selectedLabelColor = if (cat == ExpenseCategory.PARTY || cat == ExpenseCategory.SOMITI) {
+                                            semantic.onGoldContainer
+                                        } else {
+                                            semantic.expenseNegative
+                                        },
+                                        selectedLeadingIconColor = if (cat == ExpenseCategory.PARTY || cat == ExpenseCategory.SOMITI) {
+                                            semantic.onGoldContainer
+                                        } else {
+                                            semantic.expenseNegative
+                                        },
+                                    ),
                                 )
                             }
                         }
 
-                        OutlinedTextField(
-                            value = genNote,
-                            onValueChange = { genNote = it },
-                            label = { Text(strings.noteLabel) },
-                            placeholder = { Text(strings.expenseNoteHint) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("general_expense_note_input"),
-                        )
+                        // Custom Saved Party Name selector
+                        AnimatedVisibility(visible = selectedCategory == ExpenseCategory.PARTY) {
+                            PartySelectorSection(
+                                parties = parties,
+                                selectedPartyName = selectedPartyName,
+                                strings = strings,
+                                onSelectParty = { selectedPartyName = it },
+                                onAddParty = onAddParty,
+                                onDeleteParty = onDeleteParty,
+                            )
+                        }
 
                         OutlinedTextField(
                             value = genAmount,
@@ -223,13 +345,30 @@ fun ExpensesScreen(
                                 .testTag("general_expense_amount_input"),
                         )
 
+                        OutlinedTextField(
+                            value = genNote,
+                            onValueChange = { genNote = it },
+                            label = { Text(strings.noteOptionalLabel) },
+                            placeholder = { Text(strings.expenseExtraNoteHint) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("general_expense_note_input"),
+                        )
+
                         Button(
                             onClick = {
                                 val amt = FormatUtils.parseFlexibleDouble(genAmount)
                                 if (amt == null || amt <= 0.0) {
                                     genError = strings.errorInvalidAmount
                                 } else {
-                                    onAddGeneralExpense(amt, genNote.trim())
+                                    val note = TransactionNoteHelper.buildExpenseNote(
+                                        category = selectedCategory,
+                                        categoryName = TransactionNoteHelper.expenseCategoryLabel(selectedCategory, strings),
+                                        partyName = selectedPartyName,
+                                        extraNote = genNote,
+                                    )
+                                    onAddGeneralExpense(amt, note, expenseDate)
                                     genNote = ""
                                     genAmount = ""
                                 }
@@ -482,17 +621,66 @@ fun ExpensesScreen(
                 }
             }
         } else {
-            items(activeList, key = { it.syncId }) { entry ->
+            items(
+                items = activeList,
+                key = { it.syncId },
+                contentType = { "transaction" },
+            ) { entry ->
                 TransactionEntryCard(
                     item = entry,
                     strings = strings,
                     isBengali = isBengali,
+                    onEdit = if (!isStaffMode) ({ editingExpense = entry }) else null,
                     onDelete = { pendingDelete = entry },
                 )
             }
         }
 
         item { Spacer(Modifier.height(12.dp)) }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = FormatUtils.millisFromDateIso(expenseDate),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            expenseDate = FormatUtils.dateIsoFromMillis(millis)
+                        }
+                        showDatePicker = false
+                    },
+                ) {
+                    Text(strings.saveButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(strings.cancelButton)
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    editingExpense?.let { existing ->
+        AddExpenseDialog(
+            strings = strings,
+            isBengali = isBengali,
+            parties = parties,
+            initialDate = existing.date,
+            editingTransaction = existing,
+            onAddParty = onAddParty,
+            onDeleteParty = onDeleteParty,
+            onDismiss = { editingExpense = null },
+            onSave = { amt, note, dateIso ->
+                onUpdateEntry(existing, dateIso, amt, note)
+            },
+        )
     }
 
     pendingDelete?.let { tx ->

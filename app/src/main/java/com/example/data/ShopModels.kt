@@ -21,6 +21,16 @@ data class StaffMonthlySummary(
         else (totalTaken / staff.monthlySalary).toFloat().coerceAtLeast(0f)
 }
 
+data class DailyItemSummary(
+    val threePiecePcs: Int = 0,
+    val lungiPcs: Int = 0,
+    val chadorPcs: Int = 0,
+    val gojKaporTotal: Double = 0.0,
+) {
+    val hasAnyItem: Boolean
+        get() = threePiecePcs > 0 || lungiPcs > 0 || chadorPcs > 0 || gojKaporTotal > 0.0
+}
+
 data class DailySummary(
     val date: String,
     val totalSales: Double,
@@ -30,6 +40,7 @@ data class DailySummary(
     val transactions: List<TransactionEntity>,
     val photos: List<KhataPhotoEntity>,
     val sabekCash: Double = 0.0,
+    val itemSummary: DailyItemSummary = DailyItemSummary(),
 ) {
     val cashInHand: Double get() = sabekCash + totalSales - totalExpenses
 }

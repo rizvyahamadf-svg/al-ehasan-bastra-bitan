@@ -21,6 +21,7 @@ data class CloudSyncResult(
     val mergedTransactions: List<TransactionEntity> = emptyList(),
     val mergedPhotos: List<KhataPhotoEntity> = emptyList(),
     val mergedDailyCash: List<DailyCashEntity> = emptyList(),
+    val mergedParties: List<PartyEntity> = emptyList(),
     val errorMessage: String? = null,
 )
 
@@ -96,6 +97,7 @@ class FirestoreRestSyncClient(private val context: Context) {
         localTransactions: List<TransactionEntity>,
         localPhotos: List<KhataPhotoEntity>,
         localDailyCash: List<DailyCashEntity>,
+        localParties: List<PartyEntity>,
     ): CloudSyncResult = withContext(Dispatchers.IO) {
         try {
             // 1. Check remote password config at shop_config/security (cross-device auto-lock)
@@ -278,6 +280,38 @@ class FirestoreRestSyncClient(private val context: Context) {
                 }
             }
 
+            // 6. Sync Custom Parties (parties/{syncId})
+            val remotePartyDocs = listCollection(config, "parties")
+            val remotePartyMap = remotePartyDocs.mapNotNull { doc ->
+                val id = docIdFromName(doc.optString("name"))
+                val f = doc.optJSONObject("fields") ?: return@mapNotNull null
+                val name = f.optStringVal("name").orEmpty()
+                if (name.isBlank()) return@mapNotNull null
+                id to PartyEntity(
+                    syncId = id,
+                    name = name,
+                    createdAt = f.optLongVal("createdAt"),
+                    updatedAt = f.optLongVal("updatedAt"),
+                    isDeleted = f.optBoolVal("isDeleted"),
+                )
+            }.toMap()
+
+            val partiesToUpsertLocal = mutableListOf<PartyEntity>()
+            val localPartyMap = localParties.associateBy { it.syncId }
+            for (local in localParties) {
+                val remote = remotePartyMap[local.syncId]
+                if (remote == null || local.updatedAt > remote.updatedAt) {
+                    patchDocument(config, "parties/${local.syncId}", partyToFields(local))
+                } else if (remote.updatedAt > local.updatedAt) {
+                    partiesToUpsertLocal.add(remote)
+                }
+            }
+            for ((id, remote) in remotePartyMap) {
+                if (id !in localPartyMap) {
+                    partiesToUpsertLocal.add(remote)
+                }
+            }
+
             CloudSyncResult(
                 success = true,
                 remotePasswordHash = remoteHash,
@@ -286,6 +320,7 @@ class FirestoreRestSyncClient(private val context: Context) {
                 mergedTransactions = txToUpsertLocal,
                 mergedPhotos = photosToUpsertLocal,
                 mergedDailyCash = cashToUpsertLocal,
+                mergedParties = partiesToUpsertLocal,
             )
         } catch (e: Exception) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
@@ -386,6 +421,12 @@ class FirestoreRestSyncClient(private val context: Context) {
         .put("updatedBy", strField(c.updatedBy))
         .put("updatedAt", intField(c.updatedAt))
         .put("isDeleted", boolField(c.isDeleted))
+
+    private fun partyToFields(p: PartyEntity) = JSONObject()
+        .put("name", strField(p.name))
+        .put("createdAt", intField(p.createdAt))
+        .put("updatedAt", intField(p.updatedAt))
+        .put("isDeleted", boolField(p.isDeleted))
 
     private fun docIdFromName(fullName: String): String = fullName.substringAfterLast('/')
 

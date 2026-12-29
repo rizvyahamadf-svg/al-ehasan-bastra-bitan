@@ -3,6 +3,7 @@ package com.example.util
 import android.content.Context
 import com.example.data.DailyCashEntity
 import com.example.data.KhataPhotoEntity
+import com.example.data.PartyEntity
 import com.example.data.StaffEntity
 import com.example.data.TransactionEntity
 import org.json.JSONArray
@@ -14,6 +15,7 @@ data class ParsedBackup(
     val transactions: List<TransactionEntity>,
     val photos: List<KhataPhotoEntity>,
     val dailyCash: List<DailyCashEntity> = emptyList(),
+    val parties: List<PartyEntity> = emptyList(),
 )
 
 object BackupJsonHelper {
@@ -22,10 +24,11 @@ object BackupJsonHelper {
         transactions: List<TransactionEntity>,
         photos: List<KhataPhotoEntity>,
         dailyCash: List<DailyCashEntity> = emptyList(),
+        parties: List<PartyEntity> = emptyList(),
     ): String {
         val root = JSONObject()
         root.put("app", "Al-Ehasan Bastra Bitan")
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("exportedAt", System.currentTimeMillis())
 
         val staffArr = JSONArray()
@@ -95,6 +98,19 @@ object BackupJsonHelper {
             )
         }
         root.put("dailyCash", cashArr)
+
+        val partyArr = JSONArray()
+        parties.forEach { p ->
+            partyArr.put(
+                JSONObject()
+                    .put("syncId", p.syncId)
+                    .put("name", p.name)
+                    .put("createdAt", p.createdAt)
+                    .put("updatedAt", p.updatedAt)
+                    .put("isDeleted", p.isDeleted)
+            )
+        }
+        root.put("parties", partyArr)
 
         return root.toString(2)
     }
@@ -185,7 +201,26 @@ object BackupJsonHelper {
             }
         }
 
-        return ParsedBackup(staffList, txList, photoList, cashList)
+        val partyList = mutableListOf<PartyEntity>()
+        val partyArr = root.optJSONArray("parties") ?: JSONArray()
+        for (i in 0 until partyArr.length()) {
+            val o = partyArr.getJSONObject(i)
+            val syncId = o.optString("syncId")
+            val name = o.optString("name")
+            if (syncId.isNotBlank() && name.isNotBlank()) {
+                partyList.add(
+                    PartyEntity(
+                        syncId = syncId,
+                        name = name,
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                        isDeleted = o.optBoolean("isDeleted", false),
+                    )
+                )
+            }
+        }
+
+        return ParsedBackup(staffList, txList, photoList, cashList, partyList)
     }
 
     fun writeExportFile(context: Context, json: String): File {

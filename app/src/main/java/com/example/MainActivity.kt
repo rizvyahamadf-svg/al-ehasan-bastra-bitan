@@ -118,8 +118,11 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
     val strings = remember(prefs.language) { stringsFor(prefs.language) }
 
     val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
+    val isViewingToday by vm.isViewingToday.collectAsStateWithLifecycle()
     val todaySummary by vm.todaySummary.collectAsStateWithLifecycle()
     val todayStaffPayouts by vm.todayStaffPayouts.collectAsStateWithLifecycle()
+    val allTransactions by vm.allTransactions.collectAsStateWithLifecycle()
+    val allParties by vm.allParties.collectAsStateWithLifecycle()
     val allStaff by vm.allStaff.collectAsStateWithLifecycle()
     val staffMonth by vm.staffMonth.collectAsStateWithLifecycle()
     val staffSummaries by vm.staffSummaries.collectAsStateWithLifecycle()
@@ -406,11 +409,19 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                     when (selectedTab) {
                                         BottomTab.TODAY -> TodayScreen(
                                             summary = todaySummary,
+                                            isViewingToday = isViewingToday,
+                                            parties = allParties,
                                             isUploadingPhoto = isUploadingPhoto,
                                             strings = strings,
                                             isBengali = isBengali,
+                                            onShiftDate = vm::shiftSelectedDate,
+                                            onSelectDate = vm::selectDate,
+                                            onJumpToToday = vm::jumpToToday,
                                             onAddSale = { amt, note, dateIso -> vm.addSale(amt, note, dateIso) },
-                                            onAddExpense = { amt, note -> vm.addGeneralExpense(amt, note) },
+                                            onAddExpense = { amt, note, dateIso -> vm.addGeneralExpense(amt, note, dateIso) },
+                                            onUpdateEntry = vm::updateTransaction,
+                                            onAddParty = vm::addParty,
+                                            onDeleteParty = vm::deleteParty,
                                             onSetSabekCash = vm::setSabekCash,
                                             onGetPreviousDayClosing = vm::getPreviousDayClosingBalance,
                                             onDeleteEntry = vm::deleteTransaction,
@@ -420,13 +431,18 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
                                         )
 
                                         BottomTab.EXPENSES -> ExpensesScreen(
+                                            selectedDate = todaySummary.date,
                                             todayTransactions = todaySummary.transactions,
                                             todayStaffPayouts = todayStaffPayouts,
                                             staffList = allStaff,
                                             staffMonthlyBalances = staffBalances,
+                                            parties = allParties,
                                             strings = strings,
                                             isBengali = isBengali,
-                                            onAddGeneralExpense = { amt, note -> vm.addGeneralExpense(amt, note) },
+                                            onAddGeneralExpense = { amt, note, dateIso -> vm.addGeneralExpense(amt, note, dateIso) },
+                                            onUpdateEntry = vm::updateTransaction,
+                                            onAddParty = vm::addParty,
+                                            onDeleteParty = vm::deleteParty,
                                             onAddStaffPayout = { staff, isBeton, amt, note ->
                                                 vm.addStaffPayout(staff, isBeton, amt, note)
                                             },
@@ -450,11 +466,17 @@ fun AlEhasanApp(vm: ShopViewModel = viewModel()) {
 
                                         BottomTab.HISTORY -> HistoryScreen(
                                             monthlySummary = historySummary,
+                                            allTransactions = allTransactions,
+                                            parties = allParties,
                                             strings = strings,
                                             isBengali = isBengali,
                                             onShiftMonth = vm::shiftHistoryMonth,
                                             onSetMonth = vm::setHistoryMonth,
                                             onLookupDate = vm::getDailySummaryForDate,
+                                            onUpdateEntry = vm::updateTransaction,
+                                            onDeleteEntry = vm::deleteTransaction,
+                                            onAddParty = vm::addParty,
+                                            onDeleteParty = vm::deleteParty,
                                             onSetSabekCash = vm::setSabekCash,
                                             onGetPreviousDayClosing = vm::getPreviousDayClosingBalance,
                                             onViewPhoto = { viewingPhoto = it },

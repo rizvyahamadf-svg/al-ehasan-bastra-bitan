@@ -98,3 +98,24 @@ interface DailyCashDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<DailyCashEntity>)
 }
+
+@Dao
+interface PartyDao {
+    @Query("SELECT * FROM parties WHERE isDeleted = 0 ORDER BY name COLLATE NOCASE ASC")
+    fun observeAllActive(): Flow<List<PartyEntity>>
+
+    @Query("SELECT * FROM parties")
+    suspend fun getAllIncludingDeleted(): List<PartyEntity>
+
+    @Query("SELECT * FROM parties WHERE syncId = :syncId LIMIT 1")
+    suspend fun getById(syncId: String): PartyEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: PartyEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<PartyEntity>)
+
+    @Query("UPDATE parties SET isDeleted = 1, updatedAt = :updatedAt WHERE syncId = :syncId")
+    suspend fun softDelete(syncId: String, updatedAt: Long = System.currentTimeMillis())
+}

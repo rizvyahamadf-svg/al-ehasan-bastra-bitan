@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,27 +22,38 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,38 +66,47 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.data.DailySummary
 import com.example.data.KhataPhotoEntity
+import com.example.data.PartyEntity
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.i18n.AppStrings
+import com.example.ui.components.AddExpenseDialog
 import com.example.ui.components.AddSaleDialog
 import com.example.ui.components.AutoShrinkAmountText
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.DailySoldSummaryCard
 import com.example.ui.components.EditSabekCashDialog
-import com.example.ui.components.QuickEntryDialog
+import com.example.ui.components.KhataPhotoImage
 import com.example.ui.components.TransactionEntryCard
 import com.example.ui.theme.LocalSemanticColors
 import com.example.util.FormatUtils
-import java.io.File
+import com.example.util.KhataImageCache
 
 private enum class TodayFilter { ALL, SALES, EXPENSES }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     summary: DailySummary,
+    isViewingToday: Boolean,
+    parties: List<PartyEntity>,
     isUploadingPhoto: Boolean,
     strings: AppStrings,
     isBengali: Boolean,
+    onShiftDate: (Int) -> Unit,
+    onSelectDate: (String) -> Unit,
+    onJumpToToday: () -> Unit,
     onAddSale: (amount: Double, note: String, dateIso: String) -> Unit,
-    onAddExpense: (amount: Double, note: String) -> Unit,
+    onAddExpense: (amount: Double, note: String, dateIso: String) -> Unit,
+    onUpdateEntry: (existing: TransactionEntity, newDate: String, newAmount: Double, newNote: String) -> Unit,
+    onAddParty: (name: String, onCreated: (PartyEntity) -> Unit) -> Unit,
+    onDeleteParty: (String) -> Unit,
     onSetSabekCash: (dateIso: String, amount: Double) -> Unit,
     onGetPreviousDayClosing: (dateIso: String) -> Double,
     onDeleteEntry: (String) -> Unit,
@@ -94,59 +115,149 @@ fun TodayScreen(
     onViewPhoto: (KhataPhotoEntity) -> Unit,
 ) {
     val semantic = LocalSemanticColors.current
+    var showDatePicker by remember { mutableStateOf(false) }
     var showSaleDialog by remember { mutableStateOf(false) }
     var showExpenseDialog by remember { mutableStateOf(false) }
     var showSabekCashDialog by remember { mutableStateOf(false) }
+    var editingSale by remember { mutableStateOf<TransactionEntity?>(null) }
+    var editingExpense by remember { mutableStateOf<TransactionEntity?>(null) }
     var activeFilter by remember { mutableStateOf(TodayFilter.ALL) }
     var pendingDeleteTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    val filteredEntries = remember(summary.transactions, activeFilter) {
-        when (activeFilter) {
-            TodayFilter.ALL -> summary.transactions
-            TodayFilter.SALES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }
-            TodayFilter.EXPENSES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
+    val filteredEntries by remember(summary.transactions) {
+        derivedStateOf {
+            when (activeFilter) {
+                TodayFilter.ALL -> summary.transactions
+                TodayFilter.SALES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }
+                TodayFilter.EXPENSES -> summary.transactions.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }
+            }
         }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Date Header Banner
+        // Active Date Navigator Bar (< | tappable date badge | >) + Back to Today chip
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text(
-                        text = strings.todaySheetLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = FormatUtils.formatDisplayDate(summary.date, isBengali),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isViewingToday) MaterialTheme.colorScheme.outlineVariant else semantic.goldAccent.copy(alpha = 0.6f),
+                    ),
                 ) {
-                    Text(
-                        text = summary.date,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(
+                            onClick = { onShiftDate(-1) },
+                            modifier = Modifier.testTag("home_prev_date_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "Previous day",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .minimumInteractiveComponentSize()
+                                .clickable { showDatePicker = true }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("home_date_badge_button"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = if (isViewingToday) MaterialTheme.colorScheme.primary else semantic.onGoldContainer,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = if (isViewingToday) strings.todaySheetLabel else strings.selectedDaySheetLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isViewingToday) MaterialTheme.colorScheme.primary else semantic.onGoldContainer,
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                text = FormatUtils.formatDisplayDate(summary.date, isBengali),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { onShiftDate(1) },
+                            modifier = Modifier.testTag("home_next_date_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Next day",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = !isViewingToday) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Surface(
+                            color = semantic.goldContainer,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, semantic.goldAccent.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onJumpToToday() }
+                                .testTag("back_to_today_chip"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Today,
+                                    contentDescription = null,
+                                    tint = semantic.onGoldContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = strings.backToToday,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = semantic.onGoldContainer,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // Hero Card: Cash in Hand (Sales - Expenses)
+        // Hero Card: Cash in Hand = Sabek Cash + Sales - Expenses
         item {
             val isPositive = summary.cashInHand >= 0.0
             val heroGradient = if (isPositive) {
@@ -158,13 +269,13 @@ fun TodayScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 color = Color.Transparent,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(heroGradient)
-                        .padding(20.dp),
+                        .padding(18.dp),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -191,7 +302,7 @@ fun TodayScreen(
                                 color = Color.White.copy(alpha = 0.88f),
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         AutoShrinkAmountText(
                             text = FormatUtils.formatTaka(summary.cashInHand, isBengali),
                             baseStyle = MaterialTheme.typography.displaySmall.copy(
@@ -203,7 +314,7 @@ fun TodayScreen(
                             color = Color.White,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -262,7 +373,7 @@ fun TodayScreen(
                                     .background(Color.White.copy(alpha = 0.2f))
                             )
 
-                            // 2. Today's Sales
+                            // 2. Sales
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -308,7 +419,7 @@ fun TodayScreen(
                                     .background(Color.White.copy(alpha = 0.2f))
                             )
 
-                            // 3. Today's Expenses
+                            // 3. Expenses
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -405,6 +516,15 @@ fun TodayScreen(
             }
         }
 
+        // Daily Sold Item Summary Strip (3 Piece, Lungi, Chador, Goj Kapor)
+        item {
+            DailySoldSummaryCard(
+                itemSummary = summary.itemSummary,
+                strings = strings,
+                isBengali = isBengali,
+            )
+        }
+
         // Daily Khata Photo Section
         item {
             Surface(
@@ -497,12 +617,11 @@ fun TodayScreen(
                         }
                     } else {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(summary.photos, key = { it.syncId }) { photo ->
-                                val model: Any = remember(photo.localPath, photo.remoteUrl) {
-                                    val f = File(photo.localPath)
-                                    if (photo.localPath.isNotBlank() && f.exists()) f
-                                    else photo.remoteUrl ?: f
-                                }
+                            items(
+                                items = summary.photos,
+                                key = { it.syncId },
+                                contentType = { "khata_photo" },
+                            ) { photo ->
                                 Box(
                                     modifier = Modifier
                                         .size(width = 96.dp, height = 114.dp)
@@ -511,10 +630,11 @@ fun TodayScreen(
                                         .clickable { onViewPhoto(photo) }
                                         .testTag("khata_photo_thumbnail"),
                                 ) {
-                                    AsyncImage(
-                                        model = model,
+                                    KhataPhotoImage(
+                                        photo = photo,
                                         contentDescription = strings.photoViewerTitle,
                                         contentScale = ContentScale.Crop,
+                                        maxSizePx = KhataImageCache.THUMBNAIL_MAX_PX,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     Surface(
@@ -627,17 +747,54 @@ fun TodayScreen(
                 }
             }
         } else {
-            items(filteredEntries, key = { it.syncId }) { entry ->
+            items(
+                items = filteredEntries,
+                key = { it.syncId },
+                contentType = { "transaction" },
+            ) { entry ->
+                val isSale = TransactionType.fromCode(entry.type) == TransactionType.SALE
                 TransactionEntryCard(
                     item = entry,
                     strings = strings,
                     isBengali = isBengali,
+                    onEdit = {
+                        if (isSale) editingSale = entry else editingExpense = entry
+                    },
                     onDelete = { pendingDeleteTx = entry },
                 )
             }
         }
 
         item { Spacer(Modifier.height(12.dp)) }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = FormatUtils.millisFromDateIso(summary.date),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            onSelectDate(FormatUtils.dateIsoFromMillis(millis))
+                        }
+                        showDatePicker = false
+                    },
+                    modifier = Modifier.testTag("home_date_confirm_button"),
+                ) {
+                    Text(strings.saveButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(strings.cancelButton)
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 
     if (showSaleDialog) {
@@ -650,6 +807,48 @@ fun TodayScreen(
         )
     }
 
+    editingSale?.let { existing ->
+        AddSaleDialog(
+            strings = strings,
+            isBengali = isBengali,
+            initialDate = existing.date,
+            editingTransaction = existing,
+            onDismiss = { editingSale = null },
+            onSave = { amt, note, dateIso ->
+                onUpdateEntry(existing, dateIso, amt, note)
+            },
+        )
+    }
+
+    if (showExpenseDialog) {
+        AddExpenseDialog(
+            strings = strings,
+            isBengali = isBengali,
+            parties = parties,
+            initialDate = summary.date,
+            onAddParty = onAddParty,
+            onDeleteParty = onDeleteParty,
+            onDismiss = { showExpenseDialog = false },
+            onSave = onAddExpense,
+        )
+    }
+
+    editingExpense?.let { existing ->
+        AddExpenseDialog(
+            strings = strings,
+            isBengali = isBengali,
+            parties = parties,
+            initialDate = existing.date,
+            editingTransaction = existing,
+            onAddParty = onAddParty,
+            onDeleteParty = onDeleteParty,
+            onDismiss = { editingExpense = null },
+            onSave = { amt, note, dateIso ->
+                onUpdateEntry(existing, dateIso, amt, note)
+            },
+        )
+    }
+
     if (showSabekCashDialog) {
         EditSabekCashDialog(
             dateIso = summary.date,
@@ -659,15 +858,6 @@ fun TodayScreen(
             isBengali = isBengali,
             onDismiss = { showSabekCashDialog = false },
             onSave = { amount -> onSetSabekCash(summary.date, amount) },
-        )
-    }
-
-    if (showExpenseDialog) {
-        QuickEntryDialog(
-            isSale = false,
-            strings = strings,
-            onDismiss = { showExpenseDialog = false },
-            onSave = onAddExpense,
         )
     }
 

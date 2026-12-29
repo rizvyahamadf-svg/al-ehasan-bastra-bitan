@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,11 +42,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import com.example.data.KhataPhotoEntity
 import com.example.i18n.AppStrings
 import com.example.util.FormatUtils
 import com.example.util.ImageCompressor
+import com.example.util.KhataImageCache
 import java.io.File
 
 @Composable
@@ -61,13 +62,8 @@ fun PhotoLightboxDialog(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val imageModel: Any = remember(photo.localPath, photo.remoteUrl) {
-        val localFile = File(photo.localPath)
-        when {
-            photo.localPath.isNotBlank() && localFile.exists() -> localFile
-            !photo.remoteUrl.isNullOrBlank() -> photo.remoteUrl
-            else -> localFile
-        }
+    val localFileExists by produceState(initialValue = false, key1 = photo.localPath) {
+        value = KhataImageCache.fileExists(photo.localPath)
     }
 
     Dialog(
@@ -79,10 +75,11 @@ fun PhotoLightboxDialog(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.96f)),
         ) {
-            AsyncImage(
-                model = imageModel,
+            KhataPhotoImage(
+                photo = photo,
                 contentDescription = strings.photoViewerTitle,
                 contentScale = ContentScale.Fit,
+                maxSizePx = KhataImageCache.FULL_IMAGE_MAX_PX,
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
@@ -152,10 +149,10 @@ fun PhotoLightboxDialog(
                 }
 
                 Row {
-                    val localFile = File(photo.localPath)
-                    if (localFile.exists()) {
+                    if (localFileExists) {
                         IconButton(
                             onClick = {
+                                val localFile = File(photo.localPath)
                                 val uri = ImageCompressor.createShareUriForFile(context, localFile)
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     type = "image/jpeg"

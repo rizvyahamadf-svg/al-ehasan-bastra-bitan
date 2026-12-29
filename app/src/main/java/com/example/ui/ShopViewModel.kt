@@ -9,6 +9,7 @@ import com.example.data.DailySummary
 import com.example.data.FirebaseWebConfig
 import com.example.data.KhataPhotoEntity
 import com.example.data.MonthlySummary
+import com.example.data.PartyEntity
 import com.example.data.ShopPrefsState
 import com.example.data.ShopRepository
 import com.example.data.StaffEntity
@@ -19,6 +20,8 @@ import com.example.data.TransactionType
 import com.example.i18n.AppLanguage
 import com.example.i18n.stringsFor
 import com.example.util.FormatUtils
+import com.example.util.TransactionNoteHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,10 +31,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class BottomTab {
@@ -71,11 +77,30 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList(),
     )
 
+    val allParties: StateFlow<List<PartyEntity>> = repo.allParties.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
     private val _selectedTab = MutableStateFlow(BottomTab.TODAY)
     val selectedTab: StateFlow<BottomTab> = _selectedTab.asStateFlow()
 
     private val _todayDate = MutableStateFlow(FormatUtils.todayIso())
     val todayDate: StateFlow<String> = _todayDate.asStateFlow()
+
+    private val _selectedDate = MutableStateFlow(FormatUtils.todayIso())
+    val selectedDate: StateFlow<String> = _selectedDate.asStateFlow()
+
+    val isViewingToday: StateFlow<Boolean> = combine(_selectedDate, _todayDate) { sel, today ->
+        sel == today
+    }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true,
+        )
 
     private val _staffMonth = MutableStateFlow(FormatUtils.currentMonthIso())
     val staffMonth: StateFlow<String> = _staffMonth.asStateFlow()
@@ -96,41 +121,47 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     val todaySummary: StateFlow<DailySummary> = combine(
-        _todayDate,
+        _selectedDate,
         allTransactions,
         allPhotos,
         allDailyCash,
     ) { date, txList, photoList, cashList ->
         buildDailySummary(date, txList, photoList, cashList)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DailySummary(FormatUtils.todayIso(), 0.0, 0.0, 0, 0, emptyList(), emptyList(), 0.0),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = DailySummary(FormatUtils.todayIso(), 0.0, 0.0, 0, 0, emptyList(), emptyList(), 0.0),
+        )
 
     val todayStaffPayouts: StateFlow<List<TransactionEntity>> = combine(
-        _todayDate,
+        _selectedDate,
         allTransactions,
     ) { date, txList ->
         txList.filter { it.date == date && TransactionType.fromCode(it.type).isStaffPayout }
             .sortedByDescending { it.timestamp }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList(),
+        )
 
     val staffSummaries: StateFlow<List<StaffMonthlySummary>> = combine(
         _staffMonth,
         allStaff,
         allTransactions,
     ) { month, staffList, txList ->
+        val monthPayouts = txList.filter {
+            it.monthKey == month && TransactionType.fromCode(it.type).isStaffPayout
+        }.groupBy { it.staffSyncId }
+
         staffList.map { staff ->
-            val payouts = txList.filter { tx ->
-                tx.monthKey == month &&
-                    tx.staffSyncId == staff.syncId &&
-                    TransactionType.fromCode(tx.type).isStaffPayout
-            }.sortedByDescending { it.timestamp }
+            val payouts = monthPayouts[staff.syncId].orEmpty().sortedByDescending { it.timestamp }
             StaffMonthlySummary(
                 staff = staff,
                 monthKey = month,
@@ -138,11 +169,14 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 payouts = payouts,
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList(),
+        )
 
     val currentMonthStaffBalances: StateFlow<Map<String, Double>> = combine(
         _todayDate,
@@ -150,19 +184,21 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         allTransactions,
     ) { date, staffList, txList ->
         val month = FormatUtils.monthFromDate(date)
+        val takenByStaff = txList
+            .filter { it.monthKey == month && TransactionType.fromCode(it.type).isStaffPayout }
+            .groupBy { it.staffSyncId }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
         staffList.associate { staff ->
-            val taken = txList.filter { tx ->
-                tx.monthKey == month &&
-                    tx.staffSyncId == staff.syncId &&
-                    TransactionType.fromCode(tx.type).isStaffPayout
-            }.sumOf { it.amount }
-            staff.syncId to (staff.monthlySalary - taken)
+            staff.syncId to (staff.monthlySalary - (takenByStaff[staff.syncId] ?: 0.0))
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyMap(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyMap(),
+        )
 
     val historySummary: StateFlow<MonthlySummary> = combine(
         _historyMonth,
@@ -187,25 +223,32 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             totalExpenses = monthTx.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }.sumOf { it.amount },
             dailySummaries = daily,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = MonthlySummary(FormatUtils.currentMonthIso(), 0.0, 0.0, emptyList()),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = MonthlySummary(FormatUtils.currentMonthIso(), 0.0, 0.0, emptyList()),
+        )
 
     init {
         // Keep today's date fresh if app stays open across midnight
         viewModelScope.launch {
             while (isActive) {
                 val nowIso = FormatUtils.todayIso()
-                if (_todayDate.value != nowIso) {
+                val oldToday = _todayDate.value
+                if (oldToday != nowIso) {
                     _todayDate.value = nowIso
+                    if (_selectedDate.value == oldToday) {
+                        _selectedDate.value = nowIso
+                    }
                 }
                 delay(60_000L)
             }
         }
 
-        // Immediately check built-in cloud config and keep real-time sync running every 5 seconds
+        // Immediately check built-in cloud config and keep real-time sync running every 25 seconds
         viewModelScope.launch {
             val initial = repo.prefsFlow.first()
             if (initial.isCloudConfigured) {
@@ -224,7 +267,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             while (isActive) {
-                delay(5_000L)
+                delay(25_000L)
                 val current = repo.prefsFlow.first()
                 if (current.isCloudConfigured && _syncStatus.value != SyncStatus.SYNCING) {
                     triggerCloudSync(silent = true)
@@ -247,6 +290,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         val sales = dayTx.filter { TransactionType.fromCode(it.type) == TransactionType.SALE }.sumOf { it.amount }
         val expenses = dayTx.filter { TransactionType.fromCode(it.type) == TransactionType.EXPENSE_GENERAL }.sumOf { it.amount }
         val sabek = cashList.firstOrNull { it.date == date }?.amount ?: 0.0
+        val itemSummary = TransactionNoteHelper.computeDailyItemSummary(dayTx)
         return DailySummary(
             date = date,
             totalSales = sales,
@@ -256,11 +300,26 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             transactions = dayTx,
             photos = dayPhotos,
             sabekCash = sabek,
+            itemSummary = itemSummary,
         )
     }
 
     fun selectTab(tab: BottomTab) {
         _selectedTab.value = tab
+    }
+
+    fun selectDate(dateIso: String) {
+        _selectedDate.value = dateIso
+    }
+
+    fun shiftSelectedDate(deltaDays: Int) {
+        _selectedDate.value = FormatUtils.shiftDate(_selectedDate.value, deltaDays)
+    }
+
+    fun jumpToToday() {
+        val today = FormatUtils.todayIso()
+        _todayDate.value = today
+        _selectedDate.value = today
     }
 
     fun toggleLanguage() {
@@ -315,8 +374,9 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         return null
     }
 
-    fun addSale(amount: Double, note: String, date: String = _todayDate.value) {
+    fun addSale(amount: Double, note: String, date: String = _selectedDate.value) {
         val s = stringsFor(prefs.value.language)
+        _selectedDate.value = date
         viewModelScope.launch {
             repo.addTransaction(
                 date = date,
@@ -349,8 +409,9 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         return prev.cashInHand
     }
 
-    fun addGeneralExpense(amount: Double, note: String, date: String = _todayDate.value) {
+    fun addGeneralExpense(amount: Double, note: String, date: String = _selectedDate.value) {
         val s = stringsFor(prefs.value.language)
+        _selectedDate.value = date
         viewModelScope.launch {
             repo.addTransaction(
                 date = date,
@@ -364,12 +425,52 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateTransaction(
+        existing: TransactionEntity,
+        newDate: String,
+        newAmount: Double,
+        newNote: String,
+    ) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.updateTransaction(
+                existing = existing,
+                newDate = newDate,
+                newAmount = newAmount,
+                newNote = newNote,
+            )
+            _messages.tryEmit(s.entryUpdatedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun addParty(name: String, onCreated: (PartyEntity) -> Unit = {}) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            val saved = repo.addParty(trimmed)
+            onCreated(saved)
+            _messages.tryEmit(s.partySavedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
+    fun deleteParty(syncId: String) {
+        val s = stringsFor(prefs.value.language)
+        viewModelScope.launch {
+            repo.deleteParty(syncId)
+            _messages.tryEmit(s.partyDeletedMsg)
+            if (prefs.value.isCloudConfigured) triggerCloudSync(silent = true)
+        }
+    }
+
     fun addStaffPayout(
         staff: StaffEntity,
         isBeton: Boolean,
         amount: Double,
         note: String,
-        date: String = _todayDate.value,
+        date: String = _selectedDate.value,
     ) {
         val s = stringsFor(prefs.value.language)
         val txType = if (isBeton) TransactionType.EXPENSE_STAFF_BETON else TransactionType.EXPENSE_STAFF_SHAPTA
@@ -502,7 +603,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             if (!silent || _syncStatus.value != SyncStatus.ONLINE_SYNCED) {
                 _syncStatus.value = SyncStatus.SYNCING
             }
-            val result = repo.syncWithCloud()
+            val result = repo.syncWithCloud(silent = silent)
             if (result.success) {
                 _syncStatus.value = SyncStatus.ONLINE_SYNCED
                 _lastSyncError.value = null
@@ -533,8 +634,10 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         val s = stringsFor(prefs.value.language)
         viewModelScope.launch {
             try {
-                val raw = getApplication<Application>().contentResolver
-                    .openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val raw = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver
+                        .openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                }
                 val ok = repo.importBackupJson(raw)
                 _messages.tryEmit(if (ok) s.importSuccessMsg else s.importFailedMsg)
                 if (ok && prefs.value.isCloudConfigured) triggerCloudSync(silent = true)

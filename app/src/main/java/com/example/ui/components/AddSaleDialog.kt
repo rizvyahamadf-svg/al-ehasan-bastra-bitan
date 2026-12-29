@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -81,14 +82,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.TransactionEntity
 import com.example.i18n.AppStrings
 import com.example.ui.theme.LocalSemanticColors
 import com.example.util.FormatUtils
+import com.example.util.SaleItemCategory
+import com.example.util.TransactionNoteHelper
 import kotlinx.coroutines.delay
-
-private enum class SaleItemCategory {
-    THREE_PIECE, LUNGI, GOJ_KAPOR, OTHER
-}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -96,24 +96,56 @@ fun AddSaleDialog(
     strings: AppStrings,
     isBengali: Boolean,
     initialDate: String = FormatUtils.todayIso(),
+    editingTransaction: TransactionEntity? = null,
     onDismiss: () -> Unit,
     onSave: (amount: Double, note: String, dateIso: String) -> Unit,
 ) {
+    val isEditMode = editingTransaction != null
     val semantic = LocalSemanticColors.current
     val accent = semantic.salePositive
     val amountFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
 
-    var selectedDate by remember(initialDate) { mutableStateOf(initialDate) }
+    val parsedInitial = remember(editingTransaction?.syncId) {
+        editingTransaction?.let { TransactionNoteHelper.parseSaleNote(it.note) }
+    }
+
+    var selectedDate by remember(editingTransaction?.syncId, initialDate) {
+        mutableStateOf(editingTransaction?.date ?: initialDate)
+    }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    var selectedCategory by remember { mutableStateOf(SaleItemCategory.THREE_PIECE) }
-    var selectedPieces by remember { mutableIntStateOf(1) }
-    var isCustomPieces by remember { mutableStateOf(false) }
-    var customPiecesText by remember { mutableStateOf("") }
-    var gojText by remember { mutableStateOf("") }
-    var amountText by remember { mutableStateOf("") }
-    var extraNote by remember { mutableStateOf("") }
+    var selectedCategory by remember(editingTransaction?.syncId) {
+        mutableStateOf(parsedInitial?.category ?: SaleItemCategory.THREE_PIECE)
+    }
+    var selectedPieces by remember(editingTransaction?.syncId) {
+        mutableIntStateOf(
+            if (parsedInitial != null && parsedInitial.pieces in 1..10) parsedInitial.pieces else 1
+        )
+    }
+    var isCustomPieces by remember(editingTransaction?.syncId) {
+        mutableStateOf(parsedInitial != null && parsedInitial.pieces > 10)
+    }
+    var customPiecesText by remember(editingTransaction?.syncId) {
+        mutableStateOf(
+            if (parsedInitial != null && parsedInitial.pieces > 10) parsedInitial.pieces.toString() else ""
+        )
+    }
+    var gojText by remember(editingTransaction?.syncId) {
+        mutableStateOf(
+            if (parsedInitial != null && parsedInitial.category == SaleItemCategory.GOJ_KAPOR && parsedInitial.goj > 0.0) {
+                FormatUtils.formatDecimal(parsedInitial.goj, isBengali = false)
+            } else ""
+        )
+    }
+    var amountText by remember(editingTransaction?.syncId) {
+        mutableStateOf(
+            editingTransaction?.let { FormatUtils.formatDecimal(it.amount, isBengali = false) } ?: ""
+        )
+    }
+    var extraNote by remember(editingTransaction?.syncId) {
+        mutableStateOf(parsedInitial?.extraNote ?: "")
+    }
 
     var qtyError by remember { mutableStateOf<String?>(null) }
     var amountError by remember { mutableStateOf<String?>(null) }
@@ -129,12 +161,7 @@ fun AddSaleDialog(
     }
 
     val categoryLabel: (SaleItemCategory) -> String = { cat ->
-        when (cat) {
-            SaleItemCategory.THREE_PIECE -> strings.itemThreePiece
-            SaleItemCategory.LUNGI -> strings.itemLungi
-            SaleItemCategory.GOJ_KAPOR -> strings.itemGojKapor
-            SaleItemCategory.OTHER -> strings.itemOther
-        }
+        TransactionNoteHelper.categoryLabel(cat, strings)
     }
 
     val previewLabel = remember(
@@ -147,7 +174,7 @@ fun AddSaleDialog(
         isBengali,
         strings,
     ) {
-        buildSaleNote(
+        TransactionNoteHelper.buildSaleNote(
             category = selectedCategory,
             categoryName = categoryLabel(selectedCategory),
             selectedPieces = selectedPieces,
@@ -163,7 +190,7 @@ fun AddSaleDialog(
 
     fun validateAndBuildNote(): Pair<Double, String>? {
         when (selectedCategory) {
-            SaleItemCategory.THREE_PIECE, SaleItemCategory.LUNGI -> {
+            SaleItemCategory.THREE_PIECE, SaleItemCategory.LUNGI, SaleItemCategory.CHADOR -> {
                 if (isCustomPieces) {
                     val pcs = FormatUtils.parseFlexibleInt(customPiecesText)
                     if (pcs == null || pcs <= 0) {
@@ -188,7 +215,7 @@ fun AddSaleDialog(
             return null
         }
 
-        val formattedNote = buildSaleNote(
+        val formattedNote = TransactionNoteHelper.buildSaleNote(
             category = selectedCategory,
             categoryName = categoryLabel(selectedCategory),
             selectedPieces = selectedPieces,
@@ -211,18 +238,12 @@ fun AddSaleDialog(
 
     fun saveAndNext() {
         val result = validateAndBuildNote() ?: return
+        // Keep selectedDate locked (NEVER reset back to today!)
         onSave(result.first, result.second, selectedDate)
         amountText = ""
         extraNote = ""
         amountError = null
         qtyError = null
-        if (selectedCategory == SaleItemCategory.THREE_PIECE || selectedCategory == SaleItemCategory.LUNGI) {
-            selectedPieces = 1
-            isCustomPieces = false
-            customPiecesText = ""
-        } else if (selectedCategory == SaleItemCategory.GOJ_KAPOR) {
-            gojText = ""
-        }
         savedBadgeNonce++
         runCatching { amountFocusRequester.requestFocus() }
     }
@@ -260,8 +281,8 @@ fun AddSaleDialog(
                     ),
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp,
+                tonalElevation = 4.dp,
+                shadowElevation = 0.dp,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -281,7 +302,7 @@ fun AddSaleDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.TrendingUp,
+                                imageVector = if (isEditMode) Icons.Rounded.Edit else Icons.Rounded.TrendingUp,
                                 contentDescription = null,
                                 tint = accent,
                                 modifier = Modifier.size(20.dp),
@@ -289,7 +310,7 @@ fun AddSaleDialog(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = strings.addSale.removePrefix("+ "),
+                                text = if (isEditMode) strings.editSaleTitle else strings.addSale.removePrefix("+ "),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -397,7 +418,7 @@ fun AddSaleDialog(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Scrollable Body (keeps inputs reachable above sticky bar & keyboard)
+                    // Scrollable Body
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -406,7 +427,7 @@ fun AddSaleDialog(
                             .padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        // 1. Item Category Selector
+                        // 1. Item Category Selector (includes Chador!)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = strings.selectItemLabel,
@@ -422,6 +443,7 @@ fun AddSaleDialog(
                                     val icon = when (cat) {
                                         SaleItemCategory.THREE_PIECE -> Icons.Rounded.Checkroom
                                         SaleItemCategory.LUNGI -> Icons.Rounded.Checkroom
+                                        SaleItemCategory.CHADOR -> Icons.Rounded.Layers
                                         SaleItemCategory.GOJ_KAPOR -> Icons.Rounded.Straighten
                                         SaleItemCategory.OTHER -> Icons.Rounded.MoreHoriz
                                     }
@@ -430,7 +452,10 @@ fun AddSaleDialog(
                                         onClick = {
                                             selectedCategory = cat
                                             qtyError = null
-                                            if (cat == SaleItemCategory.THREE_PIECE || cat == SaleItemCategory.LUNGI) {
+                                            if (cat == SaleItemCategory.THREE_PIECE ||
+                                                cat == SaleItemCategory.LUNGI ||
+                                                cat == SaleItemCategory.CHADOR
+                                            ) {
                                                 selectedPieces = 1
                                                 isCustomPieces = false
                                                 customPiecesText = ""
@@ -460,10 +485,11 @@ fun AddSaleDialog(
                             }
                         }
 
-                        // 2. Dynamic Quantity Selector
+                        // 2. Dynamic Quantity Selector (3 Piece, Lungi, Chador)
                         AnimatedVisibility(
                             visible = selectedCategory == SaleItemCategory.THREE_PIECE ||
-                                selectedCategory == SaleItemCategory.LUNGI
+                                selectedCategory == SaleItemCategory.LUNGI ||
+                                selectedCategory == SaleItemCategory.CHADOR
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
@@ -628,7 +654,7 @@ fun AddSaleDialog(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Fixed Sticky Footer Bar (stays directly above the soft keyboard)
+                    // Fixed Sticky Footer Bar (pinned above soft keyboard)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -637,32 +663,48 @@ fun AddSaleDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedButton(
-                            onClick = { saveAndNext() },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.2.dp, accent),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = accent,
-                                containerColor = semantic.saleContainer.copy(alpha = 0.45f),
-                            ),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .weight(1.05f)
-                                .height(48.dp)
-                                .testTag("sale_save_and_next_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = strings.saveAndNextButton,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        if (isEditMode) {
+                            OutlinedButton(
+                                onClick = onDismiss,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                            ) {
+                                Text(
+                                    text = strings.cancelButton,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { saveAndNext() },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.2.dp, accent),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = accent,
+                                    containerColor = semantic.saleContainer.copy(alpha = 0.45f),
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1.08f)
+                                    .height(48.dp)
+                                    .testTag("sale_save_and_next_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = strings.saveAndNextButton,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
 
                         Button(
@@ -679,7 +721,7 @@ fun AddSaleDialog(
                                 .testTag("quick_entry_save_button"),
                         ) {
                             Text(
-                                text = strings.saveButton,
+                                text = if (isEditMode) strings.updateButton else strings.saveButton,
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -719,43 +761,4 @@ fun AddSaleDialog(
             DatePicker(state = datePickerState)
         }
     }
-}
-
-private fun buildSaleNote(
-    category: SaleItemCategory,
-    categoryName: String,
-    selectedPieces: Int,
-    isCustomPieces: Boolean,
-    customPiecesText: String,
-    gojText: String,
-    extraNote: String,
-    pcsUnit: String,
-    gojUnit: String,
-    isBengali: Boolean,
-): String {
-    val base = when (category) {
-        SaleItemCategory.THREE_PIECE, SaleItemCategory.LUNGI -> {
-            val pcs = if (isCustomPieces) {
-                FormatUtils.parseFlexibleInt(customPiecesText)?.takeIf { it > 0 }
-            } else {
-                selectedPieces
-            }
-            if (pcs != null) {
-                "$categoryName • ${FormatUtils.formatNumber(pcs, isBengali)} $pcsUnit"
-            } else {
-                categoryName
-            }
-        }
-        SaleItemCategory.GOJ_KAPOR -> {
-            val goj = FormatUtils.parseFlexibleDouble(gojText)?.takeIf { it > 0.0 }
-            if (goj != null) {
-                "$categoryName • ${FormatUtils.formatDecimal(goj, isBengali)} $gojUnit"
-            } else {
-                categoryName
-            }
-        }
-        SaleItemCategory.OTHER -> categoryName
-    }
-    val trimmedExtra = extraNote.trim()
-    return if (trimmedExtra.isNotEmpty()) "$base — $trimmedExtra" else base
 }

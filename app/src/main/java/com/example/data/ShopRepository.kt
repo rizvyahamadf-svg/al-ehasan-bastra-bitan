@@ -6,10 +6,13 @@ import com.example.i18n.AppLanguage
 import com.example.util.BackupJsonHelper
 import com.example.util.FormatUtils
 import com.example.util.ImageCompressor
+import com.example.util.KhataImageCache
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -19,6 +22,7 @@ class ShopRepository(private val context: Context) {
     private val staffDao = db.staffDao()
     private val photoDao = db.khataPhotoDao()
     private val dailyCashDao = db.dailyCashDao()
+    private val partyDao = db.partyDao()
     val prefs = ShopPreferences(context)
     val syncClient = FirestoreRestSyncClient(context)
     private val syncMutex = Mutex()
@@ -27,6 +31,7 @@ class ShopRepository(private val context: Context) {
     val allStaff: Flow<List<StaffEntity>> = staffDao.observeAllActive()
     val allPhotos: Flow<List<KhataPhotoEntity>> = photoDao.observeAllActive()
     val allDailyCash: Flow<List<DailyCashEntity>> = dailyCashDao.observeAllActive()
+    val allParties: Flow<List<PartyEntity>> = partyDao.observeAllActive()
     val prefsFlow: Flow<ShopPrefsState> = prefs.state
 
     suspend fun setLanguage(language: AppLanguage) = prefs.setLanguage(language)
@@ -70,6 +75,25 @@ class ShopRepository(private val context: Context) {
                 staffName = staff?.name,
                 addedBy = addedBy.ifBlank { "Staff" },
                 timestamp = now,
+                updatedAt = now,
+                isDeleted = false,
+            )
+        )
+    }
+
+    suspend fun updateTransaction(
+        existing: TransactionEntity,
+        newDate: String,
+        newAmount: Double,
+        newNote: String,
+    ) {
+        val now = System.currentTimeMillis()
+        txDao.upsert(
+            existing.copy(
+                date = newDate,
+                monthKey = FormatUtils.monthFromDate(newDate),
+                amount = newAmount,
+                note = newNote.trim(),
                 updatedAt = now,
                 isDeleted = false,
             )
@@ -141,8 +165,9 @@ class ShopRepository(private val context: Context) {
         return entity
     }
 
-    suspend fun deleteKhataPhoto(syncId: String) {
+    suspend fun deleteKhataPhoto(syncId: String) = withContext(Dispatchers.IO) {
         photoDao.softDelete(syncId)
+        KhataImageCache.evictBySyncId(syncId)
     }
 
     suspend fun setDailyCash(date: String, amount: Double, updatedBy: String) {
@@ -158,63 +183,108 @@ class ShopRepository(private val context: Context) {
         )
     }
 
-    suspend fun syncWithCloud(): CloudSyncResult = syncMutex.withLock {
-        val currentPrefs = prefs.state.first()
-        val config = currentPrefs.firebaseConfig
-            ?: return@withLock CloudSyncResult(success = false, errorMessage = "No Firebase config")
-
-        val result = syncClient.syncAll(
-            config = config,
-            localPasswordHash = currentPrefs.passwordHash,
-            localPasswordUpdatedAt = currentPrefs.passwordUpdatedAt,
-            localStaff = staffDao.getAllIncludingDeleted(),
-            localTransactions = txDao.getAllIncludingDeleted(),
-            localPhotos = photoDao.getAllIncludingDeleted(),
-            localDailyCash = dailyCashDao.getAllIncludingDeleted(),
-        )
-
-        if (result.success) {
-            if (result.mergedStaff.isNotEmpty()) staffDao.upsertAll(result.mergedStaff)
-            if (result.mergedTransactions.isNotEmpty()) txDao.upsertAll(result.mergedTransactions)
-            if (result.mergedPhotos.isNotEmpty()) photoDao.upsertAll(result.mergedPhotos)
-            if (result.mergedDailyCash.isNotEmpty()) dailyCashDao.upsertAll(result.mergedDailyCash)
-            prefs.updateLastSyncTimestamp(System.currentTimeMillis())
-
-            // Auto-lock if shop password changed on another connected device
-            if (!result.remotePasswordHash.isNullOrBlank() &&
-                result.remotePasswordHash != currentPrefs.passwordHash &&
-                (result.remotePasswordUpdatedAt >= currentPrefs.passwordUpdatedAt || currentPrefs.passwordUpdatedAt == 0L)
-            ) {
-                prefs.updatePasswordHash(result.remotePasswordHash, result.remotePasswordUpdatedAt)
-                if (currentPrefs.isUnlocked) {
-                    prefs.lockSession(fromRemotePasswordChange = true)
-                }
-            } else if (result.remotePasswordHash == currentPrefs.passwordHash &&
-                result.remotePasswordUpdatedAt > currentPrefs.passwordUpdatedAt
-            ) {
-                prefs.updatePasswordHash(currentPrefs.passwordHash, result.remotePasswordUpdatedAt)
-            }
+    suspend fun addParty(name: String): PartyEntity {
+        val trimmed = name.trim()
+        val now = System.currentTimeMillis()
+        val existing = partyDao.getAllIncludingDeleted()
+            .firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+        val entity = if (existing != null) {
+            existing.copy(
+                name = trimmed,
+                updatedAt = now,
+                isDeleted = false,
+            )
+        } else {
+            PartyEntity(
+                syncId = UUID.randomUUID().toString(),
+                name = trimmed,
+                createdAt = now,
+                updatedAt = now,
+                isDeleted = false,
+            )
         }
-        result
+        partyDao.upsert(entity)
+        return entity
     }
 
-    suspend fun exportBackupFile(): File {
+    suspend fun deleteParty(syncId: String) {
+        partyDao.softDelete(syncId)
+    }
+
+    suspend fun syncWithCloud(silent: Boolean = false): CloudSyncResult = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            val currentPrefs = prefs.state.first()
+            val config = currentPrefs.firebaseConfig
+                ?: return@withLock CloudSyncResult(success = false, errorMessage = "No Firebase config")
+
+            val result = syncClient.syncAll(
+                config = config,
+                localPasswordHash = currentPrefs.passwordHash,
+                localPasswordUpdatedAt = currentPrefs.passwordUpdatedAt,
+                localStaff = staffDao.getAllIncludingDeleted(),
+                localTransactions = txDao.getAllIncludingDeleted(),
+                localPhotos = photoDao.getAllIncludingDeleted(),
+                localDailyCash = dailyCashDao.getAllIncludingDeleted(),
+                localParties = partyDao.getAllIncludingDeleted(),
+            )
+
+            if (result.success) {
+                val hasDataChanges = result.mergedStaff.isNotEmpty() ||
+                    result.mergedTransactions.isNotEmpty() ||
+                    result.mergedPhotos.isNotEmpty() ||
+                    result.mergedDailyCash.isNotEmpty() ||
+                    result.mergedParties.isNotEmpty()
+
+                if (result.mergedStaff.isNotEmpty()) staffDao.upsertAll(result.mergedStaff)
+                if (result.mergedTransactions.isNotEmpty()) txDao.upsertAll(result.mergedTransactions)
+                if (result.mergedPhotos.isNotEmpty()) photoDao.upsertAll(result.mergedPhotos)
+                if (result.mergedDailyCash.isNotEmpty()) dailyCashDao.upsertAll(result.mergedDailyCash)
+                if (result.mergedParties.isNotEmpty()) partyDao.upsertAll(result.mergedParties)
+
+                // Auto-lock if shop password changed on another connected device
+                val remotePassDiffers = !result.remotePasswordHash.isNullOrBlank() &&
+                    result.remotePasswordHash != currentPrefs.passwordHash &&
+                    (result.remotePasswordUpdatedAt >= currentPrefs.passwordUpdatedAt || currentPrefs.passwordUpdatedAt == 0L)
+                val remotePassTsNewer = result.remotePasswordHash == currentPrefs.passwordHash &&
+                    result.remotePasswordUpdatedAt > currentPrefs.passwordUpdatedAt
+
+                if (remotePassDiffers) {
+                    prefs.updatePasswordHash(result.remotePasswordHash!!, result.remotePasswordUpdatedAt)
+                    if (currentPrefs.isUnlocked) {
+                        prefs.lockSession(fromRemotePasswordChange = true)
+                    }
+                } else if (remotePassTsNewer) {
+                    prefs.updatePasswordHash(currentPrefs.passwordHash, result.remotePasswordUpdatedAt)
+                }
+
+                // Skip DataStore write on no-op silent background polls to prevent redundant root recompositions
+                if (!silent || hasDataChanges || remotePassDiffers || remotePassTsNewer || currentPrefs.lastSyncTimestamp == 0L) {
+                    prefs.updateLastSyncTimestamp(System.currentTimeMillis())
+                }
+            }
+            result
+        }
+    }
+
+    suspend fun exportBackupFile(): File = withContext(Dispatchers.IO) {
         val json = BackupJsonHelper.buildBackupJson(
             staff = staffDao.getAllIncludingDeleted(),
             transactions = txDao.getAllIncludingDeleted(),
             photos = photoDao.getAllIncludingDeleted(),
             dailyCash = dailyCashDao.getAllIncludingDeleted(),
+            parties = partyDao.getAllIncludingDeleted(),
         )
-        return BackupJsonHelper.writeExportFile(context, json)
+        BackupJsonHelper.writeExportFile(context, json)
     }
 
-    suspend fun importBackupJson(rawJson: String): Boolean {
-        return try {
+    suspend fun importBackupJson(rawJson: String): Boolean = withContext(Dispatchers.IO) {
+        try {
             val parsed = BackupJsonHelper.parseBackupJson(context, rawJson)
             if (parsed.staff.isNotEmpty()) staffDao.upsertAll(parsed.staff)
             if (parsed.transactions.isNotEmpty()) txDao.upsertAll(parsed.transactions)
             if (parsed.photos.isNotEmpty()) photoDao.upsertAll(parsed.photos)
             if (parsed.dailyCash.isNotEmpty()) dailyCashDao.upsertAll(parsed.dailyCash)
+            if (parsed.parties.isNotEmpty()) partyDao.upsertAll(parsed.parties)
             true
         } catch (_: Exception) {
             false

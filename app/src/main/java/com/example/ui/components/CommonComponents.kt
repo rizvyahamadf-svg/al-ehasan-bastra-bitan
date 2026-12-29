@@ -57,13 +57,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.example.data.DailyItemSummary
+import com.example.data.PartyEntity
 import com.example.data.SyncStatus
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
@@ -236,6 +250,8 @@ fun TransactionEntryCard(
     strings: AppStrings,
     isBengali: Boolean,
     onDelete: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    showDateBadge: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val semantic = LocalSemanticColors.current
@@ -273,8 +289,16 @@ fun TransactionEntryCard(
         semantic.expenseNegative
     }
 
+    val cardClickMod = if (onEdit != null) {
+        Modifier.clickable(onClick = onEdit)
+    } else {
+        Modifier
+    }
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(cardClickMod),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -282,7 +306,7 @@ fun TransactionEntryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = if (onDelete != null) 4.dp else 14.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = if (onDelete != null || onEdit != null) 4.dp else 14.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -302,10 +326,12 @@ fun TransactionEntryCard(
 
             Spacer(Modifier.width(12.dp))
 
-            val displayNote = if (txType == TransactionType.EXPENSE_GENERAL) {
-                FormatUtils.normalizeExpenseNote(item.note, isBengali).ifBlank { typeLabel }
-            } else {
-                item.note.ifBlank { typeLabel }
+            val displayNote = remember(item.note, txType, typeLabel, isBengali) {
+                if (txType == TransactionType.EXPENSE_GENERAL) {
+                    FormatUtils.normalizeExpenseNote(item.note, isBengali).ifBlank { typeLabel }
+                } else {
+                    item.note.ifBlank { typeLabel }
+                }
             }
 
             Column(modifier = Modifier.weight(1f)) {
@@ -344,8 +370,15 @@ fun TransactionEntryCard(
                     }
                 }
                 Spacer(Modifier.height(2.dp))
+                val metaText = remember(item.date, item.timestamp, item.addedBy, showDateBadge, strings.addedByPrefix, isBengali) {
+                    if (showDateBadge) {
+                        "${FormatUtils.formatShortDisplayDate(item.date, isBengali)}  •  ${FormatUtils.formatTime(item.timestamp, isBengali)}  •  ${strings.addedByPrefix} ${item.addedBy}"
+                    } else {
+                        "${FormatUtils.formatTime(item.timestamp, isBengali)}  •  ${strings.addedByPrefix} ${item.addedBy}"
+                    }
+                }
                 Text(
-                    text = "${FormatUtils.formatTime(item.timestamp, isBengali)}  •  ${strings.addedByPrefix} ${item.addedBy}",
+                    text = metaText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -353,7 +386,7 @@ fun TransactionEntryCard(
                 )
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
@@ -368,6 +401,20 @@ fun TransactionEntryCard(
                 )
             }
 
+            if (onEdit != null) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("edit_entry_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = strings.editButton,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+
             if (onDelete != null) {
                 IconButton(
                     onClick = onDelete,
@@ -377,7 +424,7 @@ fun TransactionEntryCard(
                         imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = strings.deleteButton,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -702,4 +749,340 @@ fun EditSabekCashDialog(
             }
         },
     )
+}
+
+@Composable
+fun DailySoldSummaryCard(
+    itemSummary: DailyItemSummary,
+    strings: AppStrings,
+    isBengali: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = LocalSemanticColors.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("daily_sold_summary_card"),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(semantic.saleContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Inventory2,
+                        contentDescription = null,
+                        tint = semantic.salePositive,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Text(
+                    text = strings.dailySoldSummaryTitle,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SoldItemStatTile(
+                    label = strings.shortThreePiece,
+                    value = "${FormatUtils.formatNumber(itemSummary.threePiecePcs, isBengali)} ${strings.pcsUnit}",
+                    accent = semantic.salePositive,
+                    bg = semantic.saleContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.weight(1f),
+                )
+                SoldItemStatTile(
+                    label = strings.shortLungi,
+                    value = "${FormatUtils.formatNumber(itemSummary.lungiPcs, isBengali)} ${strings.pcsUnit}",
+                    accent = MaterialTheme.colorScheme.primary,
+                    bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.weight(1f),
+                )
+                SoldItemStatTile(
+                    label = strings.shortChador,
+                    value = "${FormatUtils.formatNumber(itemSummary.chadorPcs, isBengali)} ${strings.pcsUnit}",
+                    accent = semantic.onGoldContainer,
+                    bg = semantic.goldContainer.copy(alpha = 0.50f),
+                    modifier = Modifier.weight(1f),
+                )
+                SoldItemStatTile(
+                    label = strings.shortGoj,
+                    value = "${FormatUtils.formatDecimal(itemSummary.gojKaporTotal, isBengali)} ${strings.gojUnit}",
+                    accent = Color(0xFF1D4ED8),
+                    bg = Color(0xFFEFF6FF),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoldItemStatTile(
+    label: String,
+    value: String,
+    accent: Color,
+    bg: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        AutoShrinkAmountText(
+            text = value,
+            baseStyle = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp,
+            ),
+            minFontSize = 10.sp,
+            color = accent,
+            modifier = Modifier,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+fun PartySelectorSection(
+    parties: List<PartyEntity>,
+    selectedPartyName: String,
+    strings: AppStrings,
+    onSelectParty: (String) -> Unit,
+    onAddParty: (name: String, onCreated: (PartyEntity) -> Unit) -> Unit,
+    onDeleteParty: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = LocalSemanticColors.current
+    var showAddPartyDialog by remember { mutableStateOf(false) }
+    var partyPendingDelete by remember { mutableStateOf<PartyEntity?>(null) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = semantic.goldContainer.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, semantic.goldAccent.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Storefront,
+                    contentDescription = null,
+                    tint = semantic.onGoldContainer,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = strings.selectPartyLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = semantic.onGoldContainer,
+                )
+            }
+
+            if (parties.isEmpty()) {
+                Text(
+                    text = strings.noPartiesSavedHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                parties.forEach { party ->
+                    val isSelected = selectedPartyName.equals(party.name, ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .combinedClickable(
+                                onClick = { onSelectParty(party.name) },
+                                onLongClick = { partyPendingDelete = party },
+                            )
+                            .testTag("party_chip_${party.name}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = party.name,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { partyPendingDelete = party },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = strings.deleteButton,
+                                    tint = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                    },
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // "+ Add Party" button chip
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showAddPartyDialog = true }
+                        .testTag("add_new_party_chip"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = strings.addPartyButton,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddPartyDialog) {
+        var newName by remember { mutableStateOf("") }
+        var nameError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showAddPartyDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Storefront,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
+            title = {
+                Text(
+                    text = strings.addPartyButton.removePrefix("+ "),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = {
+                        newName = it
+                        nameError = null
+                    },
+                    label = { Text(strings.partyCategoryLabel) },
+                    placeholder = { Text(strings.newPartyNameHint) },
+                    singleLine = true,
+                    isError = nameError != null,
+                    supportingText = nameError?.let { m -> { Text(m) } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("new_party_name_input"),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = newName.trim()
+                        if (trimmed.isEmpty()) {
+                            nameError = strings.errorNameRequired
+                        } else {
+                            onAddParty(trimmed) { created ->
+                                onSelectParty(created.name)
+                            }
+                            showAddPartyDialog = false
+                        }
+                    },
+                    modifier = Modifier.testTag("save_new_party_button"),
+                ) {
+                    Text(strings.saveButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddPartyDialog = false }) {
+                    Text(strings.cancelButton)
+                }
+            },
+        )
+    }
+
+    partyPendingDelete?.let { party ->
+        ConfirmDeleteDialog(
+            title = strings.confirmDeleteTitle,
+            message = "${strings.confirmDeleteParty}\n\"${party.name}\"",
+            confirmText = strings.deleteButton,
+            cancelText = strings.cancelButton,
+            onConfirm = {
+                onDeleteParty(party.syncId)
+                if (selectedPartyName.equals(party.name, ignoreCase = true)) {
+                    onSelectParty("")
+                }
+            },
+            onDismiss = { partyPendingDelete = null },
+        )
+    }
 }

@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,12 +93,18 @@ fun StaffScreen(
     var quickPayoutStaff by remember { mutableStateOf<StaffEntity?>(null) }
     var txToDelete by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    val totalPayroll = remember(summaries) { summaries.sumOf { it.staff.monthlySalary } }
-    val totalTaken = remember(summaries) { summaries.sumOf { it.totalTaken } }
-    val totalRemaining = totalPayroll - totalTaken
+    val totalPayroll by remember(summaries) {
+        derivedStateOf { summaries.sumOf { it.staff.monthlySalary } }
+    }
+    val totalTaken by remember(summaries) {
+        derivedStateOf { summaries.sumOf { it.totalTaken } }
+    }
+    val totalRemaining by remember(totalPayroll, totalTaken) {
+        derivedStateOf { totalPayroll - totalTaken }
+    }
 
-    val selectedLedgerSummary = remember(ledgerStaffId, summaries) {
-        summaries.firstOrNull { it.staff.syncId == ledgerStaffId }
+    val selectedLedgerSummary by remember(summaries) {
+        derivedStateOf { summaries.firstOrNull { it.staff.syncId == ledgerStaffId } }
     }
 
     LazyColumn(
@@ -226,7 +233,11 @@ fun StaffScreen(
                 }
             }
         } else {
-            items(summaries, key = { it.staff.syncId }) { summary ->
+            items(
+                items = summaries,
+                key = { it.staff.syncId },
+                contentType = { "staff" },
+            ) { summary ->
                 StaffCard(
                     summary = summary,
                     strings = strings,
@@ -355,7 +366,11 @@ fun StaffScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(ledger.payouts, key = { it.syncId }) { payout ->
+                        items(
+                            items = ledger.payouts,
+                            key = { it.syncId },
+                            contentType = { "payout" },
+                        ) { payout ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = FormatUtils.formatDisplayDate(payout.date, isBengali),
